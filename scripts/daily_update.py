@@ -1,0 +1,278 @@
+"""MacroDashboard 매일 데이터 업데이트 루틴 (Windows 작업 스케줄러 MacroDashboard_DailyUpdate 가 평일 08:00 + 윈도우 로그온 때 실행).
+TradingCheckboard 의 daily_update.py 와 같은 방식.
+
+  A. 웹 데이터 (인포맥스 불필요)
+     1. FRED: scripts/fred/build_fred_db.py -> data/fred_daily/weekly/monthly/quarterly.db
+     2. 리치먼드 연은: scripts/richmond/build_richmond_db.py -> data/fred_monthly.db (RICH_*)
+     3. 값이 실제로 바뀐 DB만 커밋해서 push (빌드하면 값이 같아도 파일 바이트가 바뀌어서, market 표 내용으로 비교)
+  B. 인포맥스 엑셀(ISM) - 실패하면 --retry-minutes 간격으로 --max-attempts 번 재시도
+     1. data/Infomax_data.xlsx 를 임시 복사본에서 인포맥스로 재조회(scripts/excel/refresh_infomax.ps1)
+     2. 확인: 제조업 PMI 최신 월·개수가 기존보다 줄지 않았는지 -> 통과해야 엑셀 교체
+     3. build_ism_db.py 로 data/ism.db + data/fred_monthly.db(ISM_*) 갱신, 값이 바뀌었으면 push
+
+- 같은 날 두 번 돌지 않도록 A·B 각각 성공하면 scripts/logs/done_web_YYYYMMDD, done_YYYYMMDD 표식을 남긴다 (--force 면 무시).
+  그래서 B만 실패한 날 로그온 트리거로 다시 돌면 A는 건너뛴다.
+- B 전에 TradingCheckboard 루틴이 돌고 있으면 끝날 때까지 기다린다. 두 스크립트 모두 끝날 때 "자기가 시작한 뒤 뜬 Excel"을
+  강제 종료하므로, 겹치면 서로의 Excel 을 끌 수 있다.
+- 조건: PC 켜짐(절전 가능). B는 윈도우·인포맥스 로그인 필요. 실패한 단계의 엑셀·DB 는 그대로.
+- 의존성(openpyxl, requests)은 scripts/vendor (pip install --target, 깃 미추적). 작업 스케줄러는 Claude 앱 안에서 --user 로
+  설치한 패키지를 못 보기 때문 (TradingCheckboard 와 같은 함정). FRED 키는 .env.
+
+사용: python -X utf8 scripts/daily_update.py [--force] [--skip-web] [--skip-ism] [--skip-excel] [--no-push]
+                                             [--max-attempts 12] [--retry-minutes 10]
+"""
+import argparse
+import datetime as dt
+import hashlib
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+VENDOR = os.path.join(HERE, 'vendor')
+if os.path.isdir(VENDOR):
+    sys.path.insert(0, VENDOR)
+sys.path[:0] = [os.path.join(HERE, 'excel'), os.path.join(HERE, 'richmond')]
+
+import openpyxl  # noqa: E402
+
+import build_ism_db as ISM  # noqa: E402
+import build_richmond_db as RICH  # noqa: E402
+
+LOG_DIR = os.path.join(HERE, 'logs')
+TODAY = dt.date.today()
+LOG_PATH = os.path.join(LOG_DIR, f'daily_{TODAY:%Y%m%d}.log')
+DONE_WEB = os.path.join(LOG_DIR, f'done_web_{TODAY:%Y%m%d}')
+DONE_ISM = os.path.join(LOG_DIR, f'done_{TODAY:%Y%m%d}')
+POWERSHELL = r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+REFRESH_PS1 = os.path.join(HERE, 'excel', 'refresh_infomax.ps1')
+BUILD_FRED = os.path.join(HERE, 'fred', 'build_fred_db.py')
+WEB_DBS = [f'data/fred_{f}.db' for f in ('daily', 'weekly', 'monthly', 'quarterly')]
+ISM_DBS = ['data/ism.db', 'data/fred_monthly.db']
+
+
+def log(msg):
+    line = f'{dt.datetime.now():%Y-%m-%d %H:%M:%S} {msg}'
+    print(line, flush=True)
+    os.makedirs(LOG_DIR, exist_ok=True)
+    with open(LOG_PATH, 'a', encoding='utf-8') as f:
+        f.write(line + '\n')
+
+
+def mark(path):
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(f'{dt.datetime.now():%Y-%m-%d %H:%M:%S}')
+
+
+def git(*cmd):
+    p = subprocess.run(['git', '-C', REPO, *cmd], capture_output=True)
+    return p.returncode, (p.stdout + p.stderr).decode('utf-8', errors='replace').strip()
+
+
+def digest(rel):
+    """DB 의 market 표 내용 해시 (파일 바이트가 아니라 값 기준)."""
+    path = os.path.join(REPO, rel)
+    if not os.path.exists(path):
+        return None
+    h = hashlib.sha256()
+    con = sqlite3.connect(path)
+    try:
+        h.update(repr([r[1] for r in con.execute('PRAGMA table_info(market)')]).encode())
+        for row in con.execute('SELECT * FROM market ORDER BY date'):
+            h.update(repr(row).encode())
+    finally:
+        con.close()
+    return h.hexdigest()
+
+
+def snapshot(files):
+    """{파일: (값 해시, git 상 깨끗한지)}"""
+    _, dirty = git('status', '--porcelain', '--', *files)
+    return {f: (digest(f), f not in dirty) for f in files}
+
+
+def publish(files, before, message, no_push):
+    """값이 바뀐 DB만 커밋·push. 값이 같은 DB는 (빌드 전에 깨끗했으면) git 버전으로 되돌린다."""
+    changed = []
+    for f in files:
+        if digest(f) != before[f][0]:
+            changed.append(f)
+        elif before[f][1]:
+            git('checkout', '--', f)
+    if not changed:
+        log('  [git] 값 변경 없음 - 커밋/푸시 생략')
+        return
+    log(f'  [git] 값이 바뀐 DB: {", ".join(changed)}')
+    if no_push:
+        return
+    git('add', *changed)
+    rc, out = git('commit', '-m', message, '--', *changed)
+    if rc != 0:
+        raise RuntimeError('git commit 실패: ' + out[:200])
+    rc, out = git('pull', '--rebase', '--autostash', 'origin', 'main')
+    if rc != 0:
+        git('rebase', '--abort')
+        raise RuntimeError('git pull 실패 (로컬 커밋은 남아 있음): ' + out[:300])
+    rc, out = git('push', 'origin', 'main')
+    if rc != 0:
+        raise RuntimeError('git push 실패 (로컬 커밋은 남아 있음): ' + out[:300])
+    log('  [git] push 완료')
+
+
+# ---------- A. 웹 데이터 (FRED, 리치먼드) ----------
+
+def update_web(args):
+    before = snapshot(WEB_DBS)
+    ok = True
+    log('[FRED] build_fred_db.py 시작')
+    env = dict(os.environ, PYTHONPATH=VENDOR + os.pathsep + os.environ.get('PYTHONPATH', ''))
+    p = subprocess.run([sys.executable, '-X', 'utf8', BUILD_FRED], capture_output=True, cwd=REPO, env=env)
+    for line in (p.stdout + p.stderr).decode('utf-8', errors='replace').splitlines():
+        if line.startswith(('fred_', '실패', '  ', '티커', 'Traceback')) or 'Error' in line:
+            log('  ' + line)
+    if p.returncode != 0:
+        log(f'[FRED] 실패 (exit {p.returncode})')
+        ok = False
+    try:
+        log('[리치먼드] build_richmond_db 시작')
+        RICH.main()
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - 리치먼드 실패로 FRED 반영을 막지 않는다
+        log(f'[리치먼드] 실패: {type(e).__name__}: {e}')
+        ok = False
+    publish(WEB_DBS, before, f'FRED·리치먼드 데이터 업데이트 ({TODAY}, 자동)', args.no_push)
+    return ok
+
+
+# ---------- B. 인포맥스 엑셀 (ISM) ----------
+
+def infomax_running():
+    out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq infomaxmain.exe'], capture_output=True).stdout
+    return b'infomaxmain.exe' in out.lower()
+
+
+def other_routine_running():
+    """TradingCheckboard daily_update.py 가 돌고 있는지 (명령줄로 확인)."""
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
+          "Where-Object { $_.CommandLine -like '*TradingCheckboard*daily_update.py*' } | Measure-Object | % Count")
+    out = subprocess.run([POWERSHELL, '-NoProfile', '-Command', ps], capture_output=True).stdout
+    return out.strip() not in (b'', b'0')
+
+
+def summary(path):
+    """(제조업 PMI 최신 월, 값 개수)"""
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    months = [r[0] for r in wb['ISM'].iter_rows(min_row=4, values_only=True)
+              if isinstance(r[0], dt.datetime) and isinstance(r[2], (int, float))]
+    wb.close()
+    return (max(months).strftime('%Y-%m') if months else None, len(months))
+
+
+def run_refresh(out_path):
+    cmd = [POWERSHELL, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', REFRESH_PS1, '-Master', ISM.XLSX, '-Out', out_path]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for raw in p.stdout:
+        line = raw.decode('cp949', errors='replace').rstrip()
+        if line:
+            log('  ' + line)
+    return p.wait()
+
+
+def swap_in(src, dst, backup):
+    shutil.copyfile(dst, backup)
+    for _ in range(5):
+        try:
+            os.replace(src, dst)
+            return True
+        except PermissionError:
+            time.sleep(3)
+    return False
+
+
+def update_ism(args):
+    work = os.path.join(os.environ.get('TEMP', os.path.dirname(ISM.XLSX)), 'Infomax_data_daily.xlsx')
+    before = summary(ISM.XLSX)
+    log(f'[ISM] 기존 엑셀: 제조업 PMI 최신 {before[0]}, {before[1]}개월')
+    if args.skip_excel:
+        log('[ISM] 엑셀 재조회 생략(--skip-excel): 현재 엑셀로 DB만 갱신')
+    else:
+        if not infomax_running():
+            log('[ISM] 인포맥스(infomaxmain)가 실행 중이 아님 - 로그인 필요')
+            return False
+        rc = run_refresh(work)
+        if rc != 0:
+            log(f'[ISM] 엑셀 재조회 실패 (exit {rc})')
+            return False
+        after = summary(work)
+        log(f'[ISM] 재조회 결과: 제조업 PMI 최신 {after[0]}, {after[1]}개월')
+        if not after[0] or after[0] < before[0] or after[1] < before[1]:
+            log('[ISM] 재조회 결과가 기존보다 적음 (조회 미완료로 보임) - 엑셀 교체 안 함')
+            return False
+        if not swap_in(work, ISM.XLSX, ISM.XLSX.replace('.xlsx', '.prev.xlsx')):
+            log('[ISM] Infomax_data.xlsx 가 다른 프로그램(Excel)에서 열려 있어 교체 못함')
+            return False
+        log('[ISM] Infomax_data.xlsx 교체 완료')
+    snap = snapshot(ISM_DBS)
+    ISM.main()
+    publish(ISM_DBS, snap, f'ISM 데이터 업데이트 ({TODAY}, 인포맥스 자동)', args.no_push)
+    return True
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--force', action='store_true')
+    ap.add_argument('--skip-web', action='store_true')
+    ap.add_argument('--skip-ism', action='store_true')
+    ap.add_argument('--skip-excel', action='store_true')
+    ap.add_argument('--no-push', action='store_true')
+    ap.add_argument('--max-attempts', type=int, default=12)
+    ap.add_argument('--retry-minutes', type=int, default=10)
+    args = ap.parse_args()
+
+    if TODAY.weekday() >= 5 and not args.force:
+        log('주말이라 건너뜁니다')
+        return 0
+    log(f'=== MacroDashboard 일일 업데이트 시작 ({TODAY}) ===')
+    if args.skip_web:
+        pass
+    elif os.path.exists(DONE_WEB) and not args.force:
+        log('[웹] 오늘은 이미 완료 - 건너뜁니다')
+    else:
+        try:
+            if update_web(args):
+                mark(DONE_WEB)
+        except Exception as e:  # noqa: BLE001
+            log(f'[웹] ERROR: {type(e).__name__}: {e}')
+
+    if args.skip_ism:
+        log('=== 완료 ===')
+        return 0
+    if os.path.exists(DONE_ISM) and not args.force:
+        log('[ISM] 오늘은 이미 완료 - 건너뜁니다')
+        return 0
+    for _ in range(120):  # 최대 2시간
+        if not other_routine_running():
+            break
+        log('TradingCheckboard 업데이트가 돌고 있어 1분 대기')
+        time.sleep(60)
+    for n in range(1, args.max_attempts + 1):
+        log(f'--- ISM 시도 {n}/{args.max_attempts} ---')
+        try:
+            if update_ism(args):
+                mark(DONE_ISM)
+                log('=== 완료 ===')
+                return 0
+        except Exception as e:  # noqa: BLE001
+            log(f'[ISM] ERROR: {type(e).__name__}: {e}')
+        if n < args.max_attempts:
+            log(f'{args.retry_minutes}분 후 재시도')
+            time.sleep(args.retry_minutes * 60)
+    log('=== ISM 실패: 엑셀/DB 미변경 ===')
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

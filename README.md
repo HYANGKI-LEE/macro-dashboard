@@ -6,7 +6,9 @@
 | 파일 | 출처 | 만드는 스크립트 |
 |---|---|---|
 | `data/fred_daily.db` · `fred_weekly.db` · `fred_monthly.db` · `fred_quarterly.db` | FRED (`scripts/fred/mySeriesIds/us_macro.py` 티커 전체) | `python scripts/fred/build_fred_db.py` |
-| `data/ism.db` (+ `fred_monthly.db`의 `ISM_*` 칼럼) | ISM 제조업·서비스업 PMI (인포맥스 엑셀 `data/Infomax_data.xlsx` ISM 시트, 로컬 전용) | `python scripts/excel/build_ism_db.py` (평일 08:00 자동: 작업 스케줄러 `MacroDashboard_InfomaxUpdate` → `scripts/excel/daily_update.py`, 인포맥스 로그인 필요) |
+
+**자동 업데이트**: 작업 스케줄러 `MacroDashboard_DailyUpdate`(평일 08:00 + 로그온 5분 뒤) → `scripts/daily_update.py` 가 FRED(`build_fred_db.py`) → 리치먼드 → ISM(인포맥스 엑셀 재조회) 순서로 갱신하고, 값이 바뀐 DB만 커밋·push한다. 로그는 `scripts/logs/daily_YYYYMMDD.log`.
+| `data/ism.db` (+ `fred_monthly.db`의 `ISM_*` 칼럼) | ISM 제조업·서비스업 PMI (인포맥스 엑셀 `data/Infomax_data.xlsx` ISM 시트, 로컬 전용) | `python scripts/excel/build_ism_db.py` (평일 08:00 자동, 인포맥스 로그인 필요) |
 | `fred_monthly.db`의 `RICH_*` 칼럼 | 리치먼드 연은 제조업 서베이 (연은 홈페이지 엑셀, FRED에 없음) | `python scripts/richmond/build_richmond_db.py` |
 
 DB 구조는 모두 같다: `market`(date + 지표별 칼럼), `series`(칼럼 정보), `meta`(업데이트 시각).
