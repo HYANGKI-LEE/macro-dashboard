@@ -20,3 +20,8 @@ scripts/fred/build_fred_db.log
 data/Macro.xlsx
 data/Infomax_data.xlsx
 data/infomax_*.db
+
+# 인포맥스 자동 업데이트 (scripts/excel/daily_update.py)
+scripts/logs/
+scripts/vendor/
+data/Infomax_data.prev.xlsx
