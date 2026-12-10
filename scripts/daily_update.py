@@ -119,8 +119,13 @@ def publish(files, before, message, no_push):
         raise RuntimeError('git commit 실패: ' + out[:200])
     rc, out = git('pull', '--rebase', '--autostash', 'origin', 'main')
     if rc != 0:
+        # 같은 DB를 다른 쪽(Actions/PC)이 먼저 올림 = 바이너리 충돌. 내 커밋을 버리고 원격 것을 받는다 (같은 원천 데이터라 손실 없음)
         git('rebase', '--abort')
-        raise RuntimeError('git pull 실패 (로컬 커밋은 남아 있음): ' + out[:300])
+        git('reset', '-q', 'HEAD~1')
+        git('checkout', '--', *changed)
+        rc, out = git('pull', '--rebase', '--autostash', 'origin', 'main')
+        log('  [git] 다른 쪽이 같은 DB를 먼저 올려서 내 커밋은 버리고 원격 것을 받음' + ('' if rc == 0 else ' - pull 도 실패: ' + out[:200]))
+        return
     rc, out = git('push', 'origin', 'main')
     if rc != 0:
         raise RuntimeError('git push 실패 (로컬 커밋은 남아 있음): ' + out[:300])
