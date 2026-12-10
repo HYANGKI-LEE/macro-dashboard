@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261210e';
+const VERSION = '20261210f';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -826,11 +826,14 @@ const PAGES = {
     defaultPeriod: 's2020',
     nipa: [
       // variants: 품목별 / 특수 집계(근원 등)를 버튼으로 고름. modes: 전월비·전년동월비·지수
-      { sub: 'cpi', id: 'cpi-table', title: 'CPI (계절조정)', digits: 1, modes: CPI_MODES, foldByVariant: true, src: CPI_TABLE(34483), variants: [
-        { key: 'summary', label: '요약 (식품·에너지·근원)', rows: CPI_SUMMARY, unit: '지수, 1982-84=100' },
-        { key: 'item', label: '품목별', rows: CPI_ITEM, unit: '지수, 1982-84=100' },
-        { key: 'special', label: '특수 집계 (근원 등)', rows: CPI_SPECIAL, unit: '지수, 1982-84=100' },
-      ], note: 'BLS CPI-U, 계절조정 지수(FRED). 전년동월비도 계절조정 지수로 계산해서 BLS 발표(원계열 기준)와 0.1%p 정도 다를 수 있어요. 2025년 10월 CPI는 셧다운으로 발표되지 않아 2026년 10월 YoY·2025년 11월 MoM이 비어 있어요. 요약 판의 \'연료유 등\'은 BLS 요약표의 Fuel oil(단독 지수는 FRED에 없음)과 달라요. ▸ 줄을 누르면 세부 품목이 펼쳐져요.' },
+      // 성격별: BLS 뉴스 릴리스 요약표와 같은 구성 (식품 / 에너지 / 근원)
+      { sub: 'cpi', id: 'cpi-type', title: 'CPI 성격별 (계절조정)', unit: '지수, 1982-84=100', digits: 1, modes: CPI_MODES, rows: CPI_SUMMARY, src: 'https://www.bls.gov/news.release/cpi.t0a.htm',
+        note: 'BLS CPI-U 요약표와 같은 구성. 계절조정 지수(FRED)로 계산해서 YoY는 BLS 발표(원계열 기준)와 0.1%p 정도 다를 수 있어요. \'연료유 등\'은 BLS 표의 Fuel oil(단독 지수는 FRED에 없음)과 달라요. 2025년 10월 CPI는 셧다운으로 발표되지 않아 2026년 10월 YoY·2025년 11월 MoM이 비어 있어요.' },
+      // 품목별: 지출 항목 기준 (FRED 발표표). 특수 집계는 버튼으로
+      { sub: 'cpi', id: 'cpi-table', title: 'CPI 품목별 (계절조정)', digits: 1, modes: CPI_MODES, foldByVariant: true, src: CPI_TABLE(34483), variants: [
+        { key: 'item', label: '품목별 (지출 항목)', rows: CPI_ITEM, unit: '지수, 1982-84=100' },
+        { key: 'special', label: '특수 집계', rows: CPI_SPECIAL, unit: '지수, 1982-84=100' },
+      ], note: 'BLS CPI-U 지출 항목별 계절조정 지수(FRED). ▸ 줄을 누르면 세부 품목이 펼쳐져요.' },
     ],
     charts: [
       { sub: 'main', id: 'chart-price', title: '기준금리 · CPI · 근원 CPI · PCE · Core PCE', table: FRED_M, unit: '%', wide: true, defs: [
