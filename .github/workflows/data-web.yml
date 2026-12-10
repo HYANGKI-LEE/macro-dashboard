@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/data-web.yml']   # 이 파일을 고치면 한 번 돌려서 확인
+    paths: ['.github/workflows/data-web.yml']   # 이 파일을 고치면 한 번 돌려서 확인 (Secret FRED_API_KEY 필요)
 
 permissions:
   contents: write
