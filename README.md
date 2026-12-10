@@ -7,7 +7,7 @@
 |---|---|---|
 | `data/fred_daily.db` · `fred_weekly.db` · `fred_monthly.db` · `fred_quarterly.db` | FRED (`scripts/fred/mySeriesIds/us_macro.py` 티커 전체) | `python scripts/fred/build_fred_db.py` |
 
-**자동 업데이트**: 작업 스케줄러 `MacroDashboard_DailyUpdate`(평일 07:00 + 로그온 5분 뒤) → `scripts/daily_update.py` 가 FRED(`build_fred_db.py`) → 리치먼드 → ISM(인포맥스 엑셀 재조회) 순서로 갱신하고, 값이 바뀐 DB만 커밋·push한다. 로그는 `scripts/logs/daily_YYYYMMDD.log`.
+**자동 업데이트**: FRED·리치먼드는 GitHub Actions `.github/workflows/data-web.yml`(하루 세 번, PC 불필요, 저장소 Secret `FRED_API_KEY` 필요)이 `scripts/daily_update.py --skip-ism` 로 갱신한다. ISM(인포맥스 엑셀)은 PC 작업 스케줄러 `MacroDashboard_DailyUpdate`(평일 07:00 + 로그온 5분 뒤)가 갱신하고, 이 작업은 최근 12시간 안에 Actions 가 성공하지 못했으면 FRED·리치먼드도 대신 갱신한다(백업). 값이 바뀐 DB만 커밋·push. 로그는 `scripts/logs/daily_YYYYMMDD.log`.
 | `data/ism.db` (+ `fred_monthly.db`의 `ISM_*` 칼럼) | ISM 제조업·서비스업 PMI (인포맥스 엑셀 `data/Infomax_data.xlsx` ISM 시트, 로컬 전용) | `python scripts/excel/build_ism_db.py` (평일 07:00 자동, 인포맥스 로그인 필요) |
 | `fred_monthly.db`의 `RICH_*` 칼럼 | 리치먼드 연은 제조업 서베이 (연은 홈페이지 엑셀, FRED에 없음) | `python scripts/richmond/build_richmond_db.py` |
 

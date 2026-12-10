@@ -1,6 +1,7 @@
 """MacroDashboard 매일 데이터 업데이트 루틴.
   - A(웹): GitHub Actions(.github/workflows/data-web.yml)가 하루 세 번 `--skip-ism --force` 로 실행 (PC 불필요)
-  - B(ISM): Windows 작업 스케줄러 MacroDashboard_DailyUpdate 가 평일 07:00 + 윈도우 로그온 때 `--skip-web` 으로 실행
+  - B(ISM) + A 백업: Windows 작업 스케줄러 MacroDashboard_DailyUpdate 가 평일 07:00 + 윈도우 로그온 때 실행.
+    A는 최근 12시간 안에 Actions 가 성공했으면 건너뛰고, 아니면 PC 가 직접 한다.
 TradingCheckboard 의 daily_update.py 와 같은 방식.
 
   A. 웹 데이터 (인포맥스 불필요)
@@ -128,7 +129,36 @@ def publish(files, before, message, no_push):
 
 # ---------- A. 웹 데이터 (FRED, 리치먼드) ----------
 
+ACTIONS_RUNS = 'https://api.github.com/repos/HYANGKI-LEE/macro-dashboard/actions/workflows/data-web.yml/runs?status=success&per_page=1'
+
+
+def actions_done_recently(hours=12):
+    """GitHub Actions(data-web.yml)가 최근 hours 시간 안에 성공했으면 True. PC 는 그때만 웹 단계를 건너뛴다(백업 역할)."""
+    import requests
+    try:
+        runs = requests.get(ACTIONS_RUNS, timeout=20).json().get('workflow_runs', [])
+    except Exception as e:  # noqa: BLE001 - 확인 못 하면 PC 가 직접 돈다
+        log(f'[웹] Actions 기록 확인 실패({type(e).__name__}) - PC 에서 직접 갱신')
+        return False
+    if not runs:
+        return False
+    done = dt.datetime.fromisoformat(runs[0]['updated_at'].replace('Z', '+00:00'))
+    age = dt.datetime.now(dt.timezone.utc) - done
+    if age < dt.timedelta(hours=hours):
+        log(f'[웹] GitHub Actions 가 {done.astimezone():%m-%d %H:%M} 에 이미 갱신 - PC 는 건너뜀')
+        return True
+    return False
+
+
 def update_web(args):
+    on_actions = os.environ.get('GITHUB_ACTIONS') == 'true'
+    if not on_actions and not args.force and actions_done_recently():
+        return True
+    if not on_actions and not args.no_push:  # 최신 DB 위에서 빌드해야 push 때 바이너리 충돌이 안 난다
+        rc, out = git('pull', '--rebase', '--autostash', 'origin', 'main')
+        if rc != 0:
+            git('rebase', '--abort')
+            raise RuntimeError('git pull 실패: ' + out[:300])
     before = snapshot(WEB_DBS)
     ok = True
     log('[FRED] build_fred_db.py 시작')
