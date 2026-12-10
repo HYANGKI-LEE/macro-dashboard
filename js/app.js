@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261124b';
+const VERSION = '20261210c';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -664,6 +664,120 @@ const H8_A_RATE = h8Rows('h8_annual', [
     [41, 'H8B1091NCBCAG', '잔여 (자산 − 부채)', 1, 'Residual (Assets Less Liabilities)', 0],
   ]);
 const H8_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=22&eid=${eid}`;
+// CPI 발표표 (BLS, FRED release 10) 계절조정. [티커, 항목명, 단계, 영문, 처음에 접힘]
+const CPI_ROWS = (list) => list.map(([t, name, level, en, isNew], i) => [i + 1, t, FRED_M, name, level, en, !!isNew]);
+// 품목별 (eid 34483). 여가 아래 일부 품목은 FRED 표의 단계가 어긋나 있어 여가 바로 아래로 맞춤
+const CPI_ITEM = CPI_ROWS([
+  ['CPIAUCSL', '전체 (헤드라인 CPI)', 0, 'All items'],
+  ['CPIFABSL', '식품·음료', 1, 'Food and beverages'],
+  ['CPIUFDSL', '식품', 2, 'Food'],
+  ['CUSR0000SAF11', '가정 내 식품', 3, 'Food at home'],
+  ['CUSR0000SAF111', '곡물·제과', 4, 'Cereals and bakery products', 1],
+  ['CUSR0000SAF112', '육류·가금류·생선·달걀', 4, 'Meats, poultry, fish, and eggs', 1],
+  ['CUSR0000SEFJ', '유제품', 4, 'Dairy and related products', 1],
+  ['CUSR0000SAF113', '과일·채소', 4, 'Fruits and vegetables', 1],
+  ['CUSR0000SAF114', '비알코올 음료', 4, 'Nonalcoholic beverages and beverage materials', 1],
+  ['CUSR0000SEFP01', '커피', 5, 'Coffee', 1],
+  ['CUSR0000SAF115', '기타 가정 내 식품', 4, 'Other food at home', 1],
+  ['CUSR0000SEFR', '설탕·과자', 5, 'Sugar and sweets', 1],
+  ['CUSR0000SEFS', '유지류', 5, 'Fats and oils', 1],
+  ['CUSR0000SEFT', '기타 식품', 5, 'Other foods', 1],
+  ['CUSR0000SEFV', '외식', 3, 'Food away from home'],
+  ['CUSR0000SEFV05', '기타 외식', 4, 'Other food away from home', 1],
+  ['CUSR0000SAF116', '주류', 3, 'Alcoholic beverages'],
+  ['CUSR0000SEFW', '가정 내 주류', 4, 'Alcoholic beverages at home', 1],
+  ['CUSR0000SEFX', '외부 주류', 4, 'Alcoholic beverages away from home', 1],
+  ['CPIHOSSL', '주거', 1, 'Housing'],
+  ['CUSR0000SAH1', '주거비 (Shelter)', 2, 'Shelter'],
+  ['CUSR0000SEHA', '임차료 (주 거주지)', 3, 'Rent of primary residence'],
+  ['CUSR0000SEHB', '숙박 (외부)', 3, 'Lodging away from home'],
+  ['CUSR0000SEHC', '자가주거비 (OER)', 3, 'Owners\' equivalent rent of residences'],
+  ['CUSR0000SEHC01', '자가주거비 (주 거주지)', 4, 'Owners\' equivalent rent of primary residence', 1],
+  ['CUSR0000SAH2', '연료·공공요금', 2, 'Fuels and utilities'],
+  ['CUSR0000SAH21', '가정용 에너지', 3, 'Household energy'],
+  ['CUSR0000SEHE', '연료유 등', 4, 'Fuel oil and other fuels', 1],
+  ['CUSR0000SEHF', '에너지 서비스', 4, 'Energy services', 1],
+  ['CUSR0000SEHF01', '전기', 5, 'Electricity', 1],
+  ['CUSR0000SEHF02', '도시가스', 5, 'Utility (piped) gas service', 1],
+  ['CUSR0000SEHG', '상하수도·쓰레기 수거', 3, 'Water and sewer and trash collection services'],
+  ['CUSR0000SAH3', '가구·가사용품', 2, 'Household furnishings and operations'],
+  ['CPIAPPSL', '의류', 1, 'Apparel'],
+  ['CUSR0000SAA1', '남성·남아 의류', 2, 'Men\'s and boys\' apparel'],
+  ['CUSR0000SAA2', '여성·여아 의류', 2, 'Women\'s and girls\' apparel'],
+  ['CUSR0000SEAE', '신발', 2, 'Footwear'],
+  ['CUSR0000SEAF', '유아 의류', 2, 'Infants\' and toddlers\' apparel'],
+  ['CPITRNSL', '교통', 1, 'Transportation'],
+  ['CUSR0000SAT1', '개인 교통', 2, 'Private transportation'],
+  ['CUSR0000SETA', '신차·중고차', 3, 'New and used motor vehicles'],
+  ['CUSR0000SETA01', '신차', 4, 'New vehicles', 1],
+  ['CUSR0000SETA02', '중고차', 4, 'Used cars and trucks', 1],
+  ['CUSR0000SETB', '자동차 연료', 3, 'Motor fuel'],
+  ['CUSR0000SETB01', '휘발유', 4, 'Gasoline (all types)', 1],
+  ['CUSR0000SETC', '자동차 부품·장비', 3, 'Motor vehicle parts and equipment'],
+  ['CUSR0000SETD', '자동차 정비·수리', 3, 'Motor vehicle maintenance and repair'],
+  ['CUSR0000SETG', '대중교통', 2, 'Public transportation'],
+  ['CUSR0000SETG01', '항공료', 3, 'Airline fare'],
+  ['CPIMEDSL', '의료', 1, 'Medical care'],
+  ['CUSR0000SAM1', '의료 상품', 2, 'Medical care commodities'],
+  ['CUSR0000SAM2', '의료 서비스', 2, 'Medical care services'],
+  ['CUSR0000SEMC', '전문 의료 서비스', 3, 'Professional services'],
+  ['CUSR0000SEMC04', '기타 의료 전문가 서비스', 4, 'Services by other medical professionals', 1],
+  ['CUSR0000SEMD', '병원 서비스', 3, 'Hospital and related services'],
+  ['CPIRECSL', '여가', 1, 'Recreation'],
+  ['CUSR0000SERA', '영상·음향', 2, 'Video and audio'],
+  ['CUSR0000SERA02', '케이블·위성 TV·라디오', 3, 'Cable and satellite television and radio service'],
+  ['CUSR0000SS61031', '반려동물 사료', 2, 'Pet food'],
+  ['CUSR0000SERE01', '장난감', 2, 'Toys'],
+  ['CUSR0000SERE03', '악기·액세서리', 2, 'Music instruments and accessories'],
+  ['CUSR0000SERF01', '스포츠 클럽 회비', 2, 'Club dues and fees for participant sports and group exercises'],
+  ['CUSR0000SS62031', '영화·공연 관람료', 2, 'Admission to movies, theaters, and concerts'],
+  ['CUSR0000SERF03', '강습료', 2, 'Fees for lessons or instructions'],
+  ['CPIEDUSL', '교육·통신', 1, 'Education and communication'],
+  ['CUSR0000SAE1', '교육', 2, 'Education'],
+  ['CUSR0000SEEA', '교재·학용품', 3, 'Educational books and supplies'],
+  ['CUSR0000SEEB', '학비·보육료', 3, 'Tuition, other school fees, and childcare'],
+  ['CUSR0000SAE2', '통신', 2, 'Communication'],
+  ['CUSR0000SAE21', '정보·정보처리', 3, 'Information and information processing'],
+  ['CUSR0000SEEE', 'IT 하드웨어·서비스', 3, 'Information technology, hardware and services'],
+  ['CUSR0000SEEE01', 'PC·주변기기', 4, 'Personal computers and peripheral equipment', 1],
+  ['CPIOGSSL', '기타 상품·서비스', 1, 'Other goods and services'],
+  ['CUSR0000SEGA', '담배', 2, 'Tobacco and smoking products'],
+  ['CUSR0000SAG1', '개인 관리', 2, 'Personal care'],
+  ['CUSR0000SEGD', '기타 개인 서비스', 3, 'Miscellaneous personal services'],
+  ['CUSR0000SEGD03', '세탁·드라이클리닝', 4, 'Laundry and dry cleaning services', 1],
+]);
+// 특수 집계 (eid 36714): 근원 CPI, 상품/서비스, 에너지 등
+const CPI_SPECIAL = CPI_ROWS([
+  ['CUSR0000SA0L5', '전체 (의료 제외)', 0, 'All items less medical care'],
+  ['CPILEGSL', '전체 (에너지 제외)', 0, 'All items less energy'],
+  ['CPIULFSL', '전체 (식품 제외)', 0, 'All items less food'],
+  ['CPILFESL', '근원 CPI (식품·에너지 제외)', 0, 'All items less food and energy'],
+  ['CUSR0000SA0L2', '전체 (주거비 제외)', 0, 'All items less shelter'],
+  ['CUSR0000SA311', '의류 (신발 제외)', 0, 'Apparel less footwear'],
+  ['CUSR0000SAC', '상품', 0, 'Commodities'],
+  ['CUSR0000SACL1', '상품 (식품 제외)', 1, 'Commodities less food'],
+  ['CUSR0000SACL11', '상품 (식품·음료 제외)', 1, 'Commodities less food and beverages'],
+  ['CUSR0000SACL1E', '근원 상품 (식품·에너지 제외)', 1, 'Commodities less food and energy commodities'],
+  ['CPIENGSL', '에너지', 0, 'Energy'],
+  ['CUSR0000SACE', '에너지 상품', 1, 'Energy commodities'],
+  ['CUSR0000SAD', '내구재', 0, 'Durables'],
+  ['CUSR0000SAN', '비내구재', 0, 'Nondurables'],
+  ['CUSR0000SANL1', '비내구재 (식품 제외)', 1, 'Nondurables less food'],
+  ['CUSR0000SANL13', '비내구재 (식품·의류 제외)', 1, 'Nondurables less food and apparel'],
+  ['CUSR0000SANL11', '비내구재 (식품·음료 제외)', 1, 'Nondurables less food and beverages'],
+  ['CUSR0000SANL113', '비내구재 (식품·음료·의류 제외)', 1, 'Nondurables less food, beverages, and apparel'],
+  ['CUSR0000SAS367', '기타 서비스', 0, 'Other services'],
+  ['CUSR0000SAS2RS', '주거 임대료 (Rent of shelter)', 0, 'Rent of shelter'],
+  ['CUSR0000SAS', '서비스', 0, 'Services'],
+  ['CUSR0000SASLE', '서비스 (에너지 서비스 제외)', 1, 'Services less energy services'],
+  ['CUSR0000SASL5', '서비스 (의료 서비스 제외)', 1, 'Services less medical care services'],
+  ['CUSR0000SASL2RS', '서비스 (주거 임대료 제외)', 1, 'Services less rent of shelter'],
+  ['CUSR0000SAS4', '교통 서비스', 1, 'Transportation services'],
+  ['CUSR0000SERAC', '영상·음향 상품', 0, 'Video and audio products'],
+]);
+// 월간 표(CPI 등)용: modes 에 배열을 주면 그 버튼을 씀 (첫 번째가 기본)
+const CPI_MODES = [{ key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'mom', label: 'MoM (전월비)' }, { key: 'raw', label: '지수' }];
+const CPI_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=10&eid=${eid}`;
 const FRED_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=53&eid=${eid}`;
 
 // ===== 사이드바 묶음 · 페이지 · 차트 정의 =====
@@ -683,13 +797,39 @@ const PAGES = {
     group: 'us',
     title: '물가',
     desc: 'FRED 기준. 물가지표는 지수의 전년동월비(%)로 계산.',
+    subtabs: [['main', 'Main'], ['cpi', 'CPI']],
+    cols: 3,
+    defaultPeriod: 's2020',
+    nipa: [
+      // variants: 품목별 / 특수 집계(근원 등)를 버튼으로 고름. modes: 전월비·전년동월비·지수
+      { sub: 'cpi', id: 'cpi-table', title: 'CPI 품목별 (계절조정)', digits: 1, modes: CPI_MODES, src: CPI_TABLE(34483), variants: [
+        { key: 'item', label: '품목별', rows: CPI_ITEM, unit: '지수, 1982-84=100' },
+        { key: 'special', label: '특수 집계 (근원 등)', rows: CPI_SPECIAL, unit: '지수, 1982-84=100' },
+      ], note: 'BLS CPI-U, 계절조정 지수(FRED). 전년동월비도 계절조정 지수로 계산해서 BLS 발표(원계열 기준)와 0.1%p 정도 다를 수 있어요. 2025년 10월 CPI는 셧다운으로 발표되지 않아 2026년 10월 YoY·2025년 11월 MoM이 비어 있어요. ▸ 줄을 누르면 세부 품목이 펼쳐져요.' },
+    ],
     charts: [
-      { id: 'chart-price', title: '미국 기준금리 · CPI · PCE · Core PCE', table: FRED_M, unit: '%', defs: [
+      { sub: 'main', id: 'chart-price', title: '기준금리 · CPI · 근원 CPI · PCE · Core PCE', table: FRED_M, unit: '%', wide: true, defs: [
         { ...FED_UPPER, monthly: true },
         { color: '--slot-1', label: 'CPI', exact: 'CPIAUCSL', transform: 'yoy' },
+        { color: '--slot-4', label: '근원 CPI', exact: 'CPILFESL', transform: 'yoy' },
         { color: '--slot-2', label: 'PCE', exact: 'PCEPI', transform: 'yoy' },
         { color: '--slot-3', label: 'Core PCE', exact: 'PCEPILFE', transform: 'yoy' },
       ] },
+      { sub: 'cpi', id: 'cpi-yoy', title: 'CPI · 근원 CPI (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: 'CPI', exact: 'CPIAUCSL', transform: 'yoy' },
+        { color: '--slot-2', label: '근원 CPI', exact: 'CPILFESL', transform: 'yoy' },
+      ] },
+      { sub: 'cpi', id: 'cpi-mom', title: 'CPI · 근원 CPI (MoM)', table: FRED_M, unit: '%', digits: 1, bar: true, defs: [
+        { color: '--slot-1', label: 'CPI', exact: 'CPIAUCSL', transform: 'mom' },
+        { color: '--slot-2', label: '근원 CPI', exact: 'CPILFESL', transform: 'mom' },
+      ], note: '계절조정 지수의 전월비' },
+      { sub: 'cpi', id: 'cpi-core', title: '근원 상품 · 주거비 · 서비스 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '근원 상품', exact: 'CUSR0000SACL1E', transform: 'yoy' },
+        { color: '--slot-2', label: '주거비', exact: 'CUSR0000SAH1', transform: 'yoy' },
+        { color: '--slot-3', label: '서비스(주거 임대료 제외)', exact: 'CUSR0000SASL2RS', transform: 'yoy' },
+        { other: true, hidden: true, dash: 'dashed', label: '에너지', exact: 'CPIENGSL', transform: 'yoy' },
+        { other: true, hidden: true, dash: 'dotted', label: '식품', exact: 'CPIUFDSL', transform: 'yoy' },
+      ], note: '근원 상품 = 식품·에너지 제외 상품, 주거비 = Shelter. 에너지·식품은 범례를 누르면 보여요' },
     ],
   },
   labor: {
@@ -1236,7 +1376,7 @@ const PAGES = {
 // ===== 상태 =====
 // panel: 패널 id → { mode: 'mom'|'yoy', slots: Map(티커 → 색 번호) }
 // nipa: 발표표 id → { mode: 'yoy'|'qoqa'|'raw', collapsed: Set(접은 줄 번호) }
-const state = { data: {}, page: NAV_ORDER[0], sub: { gdp: 'chg', flow: 'hh', banks: 'w', credit: 'leverage' }, period: {}, legend: {}, ready: {}, panel: {}, nipa: {} };
+const state = { data: {}, page: NAV_ORDER[0], sub: { inflation: 'main', gdp: 'chg', flow: 'hh', banks: 'w', credit: 'leverage' }, period: {}, legend: {}, ready: {}, panel: {}, nipa: {} };
 const charts = {};
 
 // ===== 유틸 =====
@@ -1649,6 +1789,7 @@ function drawPanel(panel, page) {
 // ===== 발표표 (BEA NIPA 등): 행 = 표의 줄(위계), 열 = 기간 안의 분기 (옛날 → 최신) =====
 // 하위 항목이 있는 줄은 ▾/▸ 로 접고 편다. modes 표는 YoY/QoQ(연율)/원래 값 기준을 고른다.
 const NIPA_MODES = [{ key: 'yoy', label: 'YoY (전년동기비)' }, { key: 'qoqa', label: 'QoQ (전기비 연율)' }, { key: 'raw', label: '원래 값' }];
+const nipaModes = (spec) => (Array.isArray(spec.modes) ? spec.modes : NIPA_MODES);
 // 발표표의 모든 행 (variants 가 있으면 모든 판의 행)
 const nipaRowsAll = (spec) => (spec.variants ? spec.variants.flatMap((v) => v.rows) : spec.rows);
 const nipaVariant = (spec) => spec.variants?.find((v) => v.key === nipaState(spec).variant);
@@ -1658,7 +1799,7 @@ function nipaState(spec) {
     // 처음엔 세부(새 줄)를 접어 둔다: 바로 아래 줄이 새 줄인 부모 줄을 접힌 상태로 시작 (판마다 줄 번호가 같아 합쳐서 계산)
     const groups = spec.variants ? spec.variants.map((v) => v.rows) : [spec.rows];
     const collapsed = new Set(groups.flatMap((rows) => rows.filter((r, i) => rows[i + 1]?.[6] && rows[i + 1][4] > r[4]).map((r) => r[0])));
-    state.nipa[spec.id] = { mode: spec.modes ? 'yoy' : 'raw', variant: spec.variants?.[0].key, collapsed };
+    state.nipa[spec.id] = { mode: spec.modes ? nipaModes(spec)[0].key : 'raw', variant: spec.variants?.[0].key, collapsed };
   }
   return state.nipa[spec.id];
 }
@@ -2032,7 +2173,7 @@ function setupFilters(page) {
     buttons(document.querySelector(`[data-nipa-var="${n.id}"]`), [n.variants], nipaState(n).variant, (v) => { nipaState(n).variant = v.key; drawNipa(n, page); });
   });
   (PAGES[page].nipa || []).filter((n) => n.modes).forEach((n) => {
-    buttons(document.querySelector(`[data-nipa-mode="${n.id}"]`), [NIPA_MODES], nipaState(n).mode, (m) => { nipaState(n).mode = m.key; drawNipa(n, page); });
+    buttons(document.querySelector(`[data-nipa-mode="${n.id}"]`), [nipaModes(n)], nipaState(n).mode, (m) => { nipaState(n).mode = m.key; drawNipa(n, page); });
   });
 }
 
