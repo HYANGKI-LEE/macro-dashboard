@@ -1,4 +1,6 @@
-"""MacroDashboard 매일 데이터 업데이트 루틴 (Windows 작업 스케줄러 MacroDashboard_DailyUpdate 가 평일 07:00 + 윈도우 로그온 때 실행).
+"""MacroDashboard 매일 데이터 업데이트 루틴.
+  - A(웹): GitHub Actions(.github/workflows/data-web.yml)가 하루 세 번 `--skip-ism --force` 로 실행 (PC 불필요)
+  - B(ISM): Windows 작업 스케줄러 MacroDashboard_DailyUpdate 가 평일 07:00 + 윈도우 로그온 때 `--skip-web` 으로 실행
 TradingCheckboard 의 daily_update.py 와 같은 방식.
 
   A. 웹 데이터 (인포맥스 불필요)
@@ -14,7 +16,8 @@ TradingCheckboard 의 daily_update.py 와 같은 방식.
   그래서 B만 실패한 날 로그온 트리거로 다시 돌면 A는 건너뛴다.
 - B 전에 TradingCheckboard 루틴이 돌고 있으면 끝날 때까지 기다린다. 두 스크립트 모두 끝날 때 "자기가 시작한 뒤 뜬 Excel"을
   강제 종료하므로, 겹치면 서로의 Excel 을 끌 수 있다.
-- 조건: PC 켜짐(절전 가능). B는 윈도우·인포맥스 로그인 필요. 실패한 단계의 엑셀·DB 는 그대로.
+- B는 PC 켜짐(절전 가능)과 윈도우·인포맥스 로그인 필요. B는 시작 전에 origin 을 pull 해서
+  Actions 가 올린 최신 fred_monthly.db 위에 ISM_* 칼럼을 합친다 (안 그러면 바이너리 충돌). 실패한 단계의 엑셀·DB 는 그대로.
 - 의존성(openpyxl, requests)은 scripts/vendor (pip install --target, 깃 미추적). 작업 스케줄러는 Claude 앱 안에서 --user 로
   설치한 패키지를 못 보기 때문 (TradingCheckboard 와 같은 함정). FRED 키는 .env.
 
@@ -215,6 +218,11 @@ def update_ism(args):
             log('[ISM] Infomax_data.xlsx 가 다른 프로그램(Excel)에서 열려 있어 교체 못함')
             return False
         log('[ISM] Infomax_data.xlsx 교체 완료')
+    if not args.no_push:  # Actions 가 올린 최신 fred_monthly.db 위에 합치도록 먼저 받아 온다
+        rc, out = git('pull', '--rebase', '--autostash', 'origin', 'main')
+        if rc != 0:
+            git('rebase', '--abort')
+            raise RuntimeError('git pull 실패: ' + out[:300])
     snap = snapshot(ISM_DBS)
     ISM.main()
     publish(ISM_DBS, snap, f'ISM 데이터 업데이트 ({TODAY}, 인포맥스 자동)', args.no_push)
@@ -236,20 +244,23 @@ def main():
         log('주말이라 건너뜁니다')
         return 0
     log(f'=== MacroDashboard 일일 업데이트 시작 ({TODAY}) ===')
+    web_ok = True
     if args.skip_web:
         pass
     elif os.path.exists(DONE_WEB) and not args.force:
         log('[웹] 오늘은 이미 완료 - 건너뜁니다')
     else:
         try:
-            if update_web(args):
+            web_ok = update_web(args)
+            if web_ok:
                 mark(DONE_WEB)
         except Exception as e:  # noqa: BLE001
             log(f'[웹] ERROR: {type(e).__name__}: {e}')
+            web_ok = False
 
     if args.skip_ism:
-        log('=== 완료 ===')
-        return 0
+        log('=== 완료 ===' if web_ok else '=== 웹 단계 실패 ===')
+        return 0 if web_ok else 1  # Actions 에서 실패로 보이게
     if os.path.exists(DONE_ISM) and not args.force:
         log('[ISM] 오늘은 이미 완료 - 건너뜁니다')
         return 0

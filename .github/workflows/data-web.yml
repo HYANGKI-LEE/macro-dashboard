@@ -1,0 +1,42 @@
+name: Update FRED·Richmond DB
+
+# PC 없이 GitHub 서버에서 FRED·리치먼드 연은 DB(data/fred_*.db)를 갱신한다.
+# 인포맥스가 필요한 ISM 은 PC 작업 스케줄러(MacroDashboard_DailyUpdate --skip-web)가 맡는다.
+# GitHub 예약 실행은 몇 시간씩 늦어질 수 있어 하루 세 번 돌린다. 값이 바뀐 DB만 커밋한다.
+on:
+  schedule:
+    - cron: '0 21 * * *'   # 06:00 KST
+    - cron: '0 1 * * *'    # 10:00 KST
+    - cron: '0 6 * * *'    # 15:00 KST
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/data-web.yml']   # 이 파일을 고치면 한 번 돌려서 확인
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-db
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install requests openpyxl
+
+      - name: Build FRED·Richmond DB, commit changed DBs
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          python -X utf8 scripts/daily_update.py --skip-ism --force

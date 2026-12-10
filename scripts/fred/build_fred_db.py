@@ -186,6 +186,8 @@ def main():
         print(f'실패 {len(failed)}개:')
         for key, err in failed:
             print(f'  {key}: {err}')
+        if len(failed) > len(tickers) // 2:  # 키 없음·FRED 장애 등 대부분 실패면 실패로 끝낸다 (자동 실행에서 보이게)
+            sys.exit(1)
 
 
 if __name__ == '__main__':
