@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261210c';
+const VERSION = '20261210e';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -746,6 +746,30 @@ const CPI_ITEM = CPI_ROWS([
   ['CUSR0000SEGD', '기타 개인 서비스', 3, 'Miscellaneous personal services'],
   ['CUSR0000SEGD03', '세탁·드라이클리닝', 4, 'Laundry and dry cleaning services', 1],
 ]);
+// 요약: BLS 뉴스 릴리스 요약표와 같은 순서·위계 (식품 / 에너지 / 근원). Fuel oil 단독 지수는 FRED에 없어 '연료유 등'으로 대신함
+const CPI_SUMMARY = CPI_ROWS([
+  ['CPIAUCSL', '전체 (헤드라인 CPI)', 0, 'All items'],
+  ['CPIUFDSL', '식품', 1, 'Food'],
+  ['CUSR0000SAF11', '가정 내 식품', 2, 'Food at home'],
+  ['CUSR0000SEFV', '외식', 2, 'Food away from home'],
+  ['CPIENGSL', '에너지', 1, 'Energy'],
+  ['CUSR0000SACE', '에너지 상품', 2, 'Energy commodities'],
+  ['CUSR0000SETB01', '휘발유', 3, 'Gasoline (all types)'],
+  ['CUSR0000SEHE', '연료유 등', 3, 'Fuel oil and other fuels'],
+  ['CUSR0000SEHF', '에너지 서비스', 2, 'Energy services'],
+  ['CUSR0000SEHF01', '전기', 3, 'Electricity'],
+  ['CUSR0000SEHF02', '도시가스', 3, 'Utility (piped) gas service'],
+  ['CPILFESL', '근원 CPI (식품·에너지 제외)', 1, 'All items less food and energy'],
+  ['CUSR0000SACL1E', '근원 상품', 2, 'Commodities less food and energy commodities'],
+  ['CUSR0000SETA01', '신차', 3, 'New vehicles'],
+  ['CUSR0000SETA02', '중고차', 3, 'Used cars and trucks'],
+  ['CPIAPPSL', '의류', 3, 'Apparel'],
+  ['CUSR0000SAM1', '의료 상품', 3, 'Medical care commodities'],
+  ['CUSR0000SASLE', '근원 서비스 (에너지 서비스 제외)', 2, 'Services less energy services'],
+  ['CUSR0000SAH1', '주거비 (Shelter)', 3, 'Shelter'],
+  ['CUSR0000SAS4', '교통 서비스', 3, 'Transportation services'],
+  ['CUSR0000SAM2', '의료 서비스', 3, 'Medical care services'],
+]);
 // 특수 집계 (eid 36714): 근원 CPI, 상품/서비스, 에너지 등
 const CPI_SPECIAL = CPI_ROWS([
   ['CUSR0000SA0L5', '전체 (의료 제외)', 0, 'All items less medical care'],
@@ -802,10 +826,11 @@ const PAGES = {
     defaultPeriod: 's2020',
     nipa: [
       // variants: 품목별 / 특수 집계(근원 등)를 버튼으로 고름. modes: 전월비·전년동월비·지수
-      { sub: 'cpi', id: 'cpi-table', title: 'CPI 품목별 (계절조정)', digits: 1, modes: CPI_MODES, src: CPI_TABLE(34483), variants: [
+      { sub: 'cpi', id: 'cpi-table', title: 'CPI (계절조정)', digits: 1, modes: CPI_MODES, foldByVariant: true, src: CPI_TABLE(34483), variants: [
+        { key: 'summary', label: '요약 (식품·에너지·근원)', rows: CPI_SUMMARY, unit: '지수, 1982-84=100' },
         { key: 'item', label: '품목별', rows: CPI_ITEM, unit: '지수, 1982-84=100' },
         { key: 'special', label: '특수 집계 (근원 등)', rows: CPI_SPECIAL, unit: '지수, 1982-84=100' },
-      ], note: 'BLS CPI-U, 계절조정 지수(FRED). 전년동월비도 계절조정 지수로 계산해서 BLS 발표(원계열 기준)와 0.1%p 정도 다를 수 있어요. 2025년 10월 CPI는 셧다운으로 발표되지 않아 2026년 10월 YoY·2025년 11월 MoM이 비어 있어요. ▸ 줄을 누르면 세부 품목이 펼쳐져요.' },
+      ], note: 'BLS CPI-U, 계절조정 지수(FRED). 전년동월비도 계절조정 지수로 계산해서 BLS 발표(원계열 기준)와 0.1%p 정도 다를 수 있어요. 2025년 10월 CPI는 셧다운으로 발표되지 않아 2026년 10월 YoY·2025년 11월 MoM이 비어 있어요. 요약 판의 \'연료유 등\'은 BLS 요약표의 Fuel oil(단독 지수는 FRED에 없음)과 달라요. ▸ 줄을 누르면 세부 품목이 펼쳐져요.' },
     ],
     charts: [
       { sub: 'main', id: 'chart-price', title: '기준금리 · CPI · 근원 CPI · PCE · Core PCE', table: FRED_M, unit: '%', wide: true, defs: [
@@ -1798,7 +1823,9 @@ function nipaState(spec) {
   if (!state.nipa[spec.id]) {
     // 처음엔 세부(새 줄)를 접어 둔다: 바로 아래 줄이 새 줄인 부모 줄을 접힌 상태로 시작 (판마다 줄 번호가 같아 합쳐서 계산)
     const groups = spec.variants ? spec.variants.map((v) => v.rows) : [spec.rows];
-    const collapsed = new Set(groups.flatMap((rows) => rows.filter((r, i) => rows[i + 1]?.[6] && rows[i + 1][4] > r[4]).map((r) => r[0])));
+    const folded = (rows) => rows.filter((r, i) => rows[i + 1]?.[6] && rows[i + 1][4] > r[4]).map((r) => r[0]);
+    // foldByVariant: 판마다 줄 구성이 달라 접힘 상태를 판별로 따로 둠 (CPI)
+    const collapsed = spec.foldByVariant ? Object.fromEntries(spec.variants.map((v) => [v.key, new Set(folded(v.rows))])) : new Set(groups.flatMap(folded));
     state.nipa[spec.id] = { mode: spec.modes ? nipaModes(spec)[0].key : 'raw', variant: spec.variants?.[0].key, collapsed };
   }
   return state.nipa[spec.id];
@@ -1806,7 +1833,9 @@ function nipaState(spec) {
 
 function drawNipa(spec, page) {
   const period = state.period[page];
-  const { mode, collapsed } = nipaState(spec);
+  const st = nipaState(spec);
+  const { mode } = st;
+  const collapsed = spec.foldByVariant ? st.collapsed[st.variant] : st.collapsed;
   const pct = mode !== 'raw';
   const noPct = spec.noPct || new Set();
   const variant = nipaVariant(spec);
@@ -1827,7 +1856,11 @@ function drawNipa(spec, page) {
   const quarters = [...new Set(rows.flatMap((r) => [...r.at.keys()]))].sort((a, b) => a - b);
   const digits = pct ? 1 : spec.digits;
   const fmt = (v) => v.toLocaleString('ko-KR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  const cell = (v) => (v === undefined ? '<td></td>' : `<td class="${v < 0 ? 'down' : ''}">${fmt(v)}</td>`);
+  const cell = (v) => {
+    if (v === undefined) return '<td></td>';
+    const r = Number(v.toFixed(digits)) || 0; // -0.0 대신 0.0
+    return `<td class="${r < 0 ? 'down' : ''}">${fmt(r)}</td>`;
+  };
   const unit = pct ? '%' : variant?.unit ?? spec.unit;
   const freq = freqOf(specRows.find((r) => r[2])[2]);
   const colLabel = { weekly: ymd, monthly: ym, annual: (t) => String(new Date(t).getUTCFullYear()) }[freq] || quarterLabel;
