@@ -1,4 +1,4 @@
-"""MacroDashboard 매일 데이터 업데이트 루틴 (Windows 작업 스케줄러 MacroDashboard_DailyUpdate 가 평일 08:00 + 윈도우 로그온 때 실행).
+"""MacroDashboard 매일 데이터 업데이트 루틴 (Windows 작업 스케줄러 MacroDashboard_DailyUpdate 가 평일 07:00 + 윈도우 로그온 때 실행).
 TradingCheckboard 의 daily_update.py 와 같은 방식.
 
   A. 웹 데이터 (인포맥스 불필요)
