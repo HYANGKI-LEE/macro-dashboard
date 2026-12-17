@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261217b';
+const VERSION = '20261217c';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -929,7 +929,36 @@ const RETAIL_NSA = CPI_ROWS([
 ]);
 const RETAIL_MODES = [{ key: 'mom', label: 'MoM (전월비)' }, { key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'raw', label: '금액' }];
 
-const NAV_ORDER = ['growth', 'gdp', 'flow', 'inflation', 'labor', 'industry', 'business', 'ism', 'household', 'retail', 'housing',
+// 산업생산·가동률 (연준 G.17, FRED release 13 요약표 eid 49670) 계절조정. 티커 없는 줄은 묶음 제목
+const IP_ROWS = CPI_ROWS([
+  ['INDPRO', '산업생산 전체', 0, 'Total index'],
+  [null, '시장별', 1, 'Major market groups'],
+  ['IPFINAL', '최종재', 2, 'Final products'],
+  ['IPCONGD', '소비재', 3, 'Consumer goods'],
+  ['IPBUSEQ', '기업 설비', 3, 'Business equipment'],
+  ['IPB54000S', '비산업 공급재', 2, 'Nonindustrial supplies'],
+  ['IPB54100S', '건설 자재', 3, 'Construction'],
+  ['IPMAT', '원자재·부품', 2, 'Materials'],
+  [null, '산업별', 1, 'Major industry groups'],
+  ['IPMANSICS', '제조업', 2, 'Manufacturing'],
+  ['IPMINE', '광업', 2, 'Mining'],
+  ['IPUTIL', '유틸리티', 2, 'Utilities'],
+]);
+const CU_ROWS = CPI_ROWS([
+  ['TCU', '가동률 전체', 0, 'Total industry'],
+  [null, '산업별', 1, 'Major industry groups'],
+  ['CUMFNS', '제조업', 2, 'Manufacturing'],
+  ['CAPUTLG21S', '광업', 2, 'Mining'],
+  ['CAPUTLG2211A2S', '유틸리티', 2, 'Utilities'],
+  [null, '생산 단계별', 1, 'Stage-of-process groups'],
+  ['CAPUTLB5610CS', '원재료', 2, 'Crude'],
+  ['CAPUTLB562A3CS', '1차·중간재', 2, 'Primary and semifinished'],
+  ['CAPUTLB5640CS', '완제품', 2, 'Finished'],
+]);
+const IP_TABLE = 'https://fred.stlouisfed.org/release/tables?rid=13&eid=49670';
+const IP_MODES = [{ key: 'mom', label: 'MoM (전월비)' }, { key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'raw', label: '지수' }];
+
+const NAV_ORDER = ['growth', 'gdp', 'flow', 'inflation', 'labor', 'industry', 'production', 'business', 'ism', 'household', 'retail', 'housing',
   'trade', 'fiscal', 'money', 'banks', 'finance', 'credit'];
 
 const PAGES = {
@@ -1342,6 +1371,49 @@ const PAGES = {
   // 기업/생산: 제조업 = Census M3 내구재 주문 (FRED 월별, 계절조정)
   // panels: 차트 그리드 아래 전체 폭 블록 (MoM/YoY 버튼 + 선택 업종 추이 차트 + 변동률 표)
   industry: { group: 'us', title: '산업', charts: [] },
+  production: {
+    group: 'us',
+    parent: 'industry',
+    title: '산업생산',
+    desc: '연준 G.17 (FRED, 월별, 계절조정). 제조업·광업·유틸리티의 실제 생산량 지수와 설비 가동률.',
+    subtabs: [['ip', '산업생산'], ['cu', '가동률']],
+    rangeStarts: [2022],
+    defaultPeriod: 's2022',
+    cols: 3,
+    charts: [
+      { sub: 'ip', id: 'ip-mom', title: '산업생산 (MoM)', table: FRED_M, unit: '%', digits: 1, bar: true, defs: [
+        { color: '--slot-1', label: '전체', exact: 'INDPRO', transform: 'mom' },
+        { color: '--slot-2', label: '제조업', exact: 'IPMANSICS', transform: 'mom' },
+      ] },
+      { sub: 'ip', id: 'ip-yoy', title: '산업생산 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '전체', exact: 'INDPRO', transform: 'yoy' },
+        { color: '--slot-2', label: '제조업', exact: 'IPMANSICS', transform: 'yoy' },
+        { other: true, hidden: true, dash: 'dashed', label: '광업', exact: 'IPMINE', transform: 'yoy' },
+        { other: true, hidden: true, dash: 'dotted', label: '유틸리티', exact: 'IPUTIL', transform: 'yoy' },
+      ], note: '광업·유틸리티는 범례를 누르면 보여요' },
+      { sub: 'ip', id: 'ip-mkt', title: '소비재 · 기업 설비 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '소비재', exact: 'IPCONGD', transform: 'yoy' },
+        { color: '--slot-2', label: '기업 설비', exact: 'IPBUSEQ', transform: 'yoy' },
+      ] },
+      { sub: 'cu', id: 'cu-main', title: '가동률: 전체 · 제조업', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '전체', exact: 'TCU' },
+        { color: '--slot-2', label: '제조업', exact: 'CUMFNS' },
+      ] },
+      { sub: 'cu', id: 'cu-ind', title: '가동률: 광업 · 유틸리티', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '광업', exact: 'CAPUTLG21S' },
+        { color: '--slot-2', label: '유틸리티', exact: 'CAPUTLG2211A2S' },
+      ] },
+      { sub: 'cu', id: 'cu-stage', title: '가동률: 생산 단계별', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '원재료', exact: 'CAPUTLB5610CS' },
+        { color: '--slot-2', label: '1차·중간재', exact: 'CAPUTLB562A3CS' },
+        { color: '--slot-3', label: '완제품', exact: 'CAPUTLB5640CS' },
+      ] },
+    ],
+    nipa: [
+      { sub: 'ip', id: 'ip-table', title: '시장별·산업별 산업생산', unit: '지수, 2022=100', digits: 1, modes: IP_MODES, rows: IP_ROWS, src: IP_TABLE, note: '물량 기준이라 가격 변화는 빠져 있어요. 최근 몇 달은 다음 발표 때 수정돼요.' },
+      { sub: 'cu', id: 'cu-table', title: '산업별·단계별 가동률', unit: '%', digits: 1, rows: CU_ROWS, src: IP_TABLE, note: '가동률 = 실제 생산 ÷ 생산능력' },
+    ],
+  },
   household: { group: 'us', title: '개인·가계', charts: [] },
   retail: {
     group: 'us',
@@ -1548,7 +1620,7 @@ const PAGES = {
 // ===== 상태 =====
 // panel: 패널 id → { mode: 'mom'|'yoy', slots: Map(티커 → 색 번호) }
 // nipa: 발표표 id → { mode: 'yoy'|'qoqa'|'raw', collapsed: Set(접은 줄 번호) }
-const state = { data: {}, page: NAV_ORDER[0], sub: { inflation: 'main', gdp: 'chg', flow: 'hh', banks: 'w', credit: 'leverage' }, period: {}, legend: {}, ready: {}, panel: {}, nipa: {} };
+const state = { data: {}, page: NAV_ORDER[0], sub: { inflation: 'main', production: 'ip', gdp: 'chg', flow: 'hh', banks: 'w', credit: 'leverage' }, period: {}, legend: {}, ready: {}, panel: {}, nipa: {} };
 const charts = {};
 
 // ===== 유틸 =====
