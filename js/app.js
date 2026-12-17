@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261217d';
+const VERSION = '20261217e';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -1504,8 +1504,12 @@ const PAGES = {
     desc: '미국 인구조사국(Census) 소매판매 속보치 (FRED, 월별, 계절조정). 물가를 반영하지 않은 명목 금액이라 휘발유 등 가격이 오르면 판매액도 늘어요.',
     rangeStarts: [2022], // 2020~21년 급등락이 커서 최근 흐름이 안 보이므로 2022~ 를 기본으로
     defaultPeriod: 's2022',
-    cols: 3,
+    cols: 2,
     charts: [
+      { id: 'rs-yoy', wide: true, title: '소매판매 · 컨트롤그룹 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '전체', exact: 'RSAFS', transform: 'yoy' },
+        { color: '--slot-2', label: '컨트롤그룹', exact: RS_CONTROL, transform: 'yoy' },
+      ] },
       { id: 'rs-mom', title: '소매판매 · 자동차 제외 (MoM)', table: FRED_M, unit: '%', digits: 1, bar: true, defs: [
         { color: '--slot-1', label: '전체', exact: 'RSAFS', transform: 'mom' },
         { color: '--slot-2', label: '자동차 제외', exact: 'RSFSXMV', transform: 'mom' },
@@ -1513,10 +1517,6 @@ const PAGES = {
       { id: 'rs-control', title: '컨트롤그룹 (MoM)', table: FRED_M, unit: '%', digits: 1, bar: true, defs: [
         { color: '--slot-1', label: '컨트롤그룹', exact: RS_CONTROL, transform: 'mom' },
       ], note: '전체에서 자동차·주유소·건자재·외식을 뺀 값' },
-      { id: 'rs-yoy', title: '소매판매 · 컨트롤그룹 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
-        { color: '--slot-1', label: '전체', exact: 'RSAFS', transform: 'yoy' },
-        { color: '--slot-2', label: '컨트롤그룹', exact: RS_CONTROL, transform: 'yoy' },
-      ] },
     ],
     nipa: [
       { id: 'rs-table', title: '업종별 소매판매', digits: 0, modes: RETAIL_MODES, foldByVariant: true, sep: [9], src: 'https://fred.stlouisfed.org/release/tables?rid=436&eid=204774', variants: [
@@ -1892,6 +1892,8 @@ function chartOption(spec, built, period) {
   const quarterly = freq === 'quarterly';
   // 분기 데이터를 한 해만 볼 때는 1Q~4Q 카테고리 축, 그 외에는 시간 축
   const byQuarter = quarterly && single;
+  // 2년보다 짧게 볼 때만 월 라벨을 붙임. 길면 연도만 (반년 눈금에 같은 연도가 두 번 찍히지 않게)
+  const short = Math.min(period.to ?? Infinity, Date.now()) - (period.from ?? -Infinity) < 2 * 365 * 864e5;
   const digits = spec.digits ?? 2;
   const fmt = (v) => v.toLocaleString('ko-KR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const unitOf = (def) => (def.right ? spec.unit2 : spec.unit);
@@ -1968,7 +1970,7 @@ function chartOption(spec, built, period) {
           min: single ? period.from : Number.isFinite(period.from) ? period.from : 'dataMin',
           max: single ? Date.UTC(period.year, 11, 31) : 'dataMax',
           axisLine: { lineStyle: { color: grid } },
-          axisLabel: { color: muted, formatter: single ? '{M}월' : '{yyyy}' },
+          axisLabel: { color: muted, formatter: single ? '{M}월' : { year: '{yyyy}', month: short ? '{M}월' : '', day: '', hour: '', minute: '', second: '', millisecond: '', none: '' } },
           splitLine: { show: false },
         },
     yAxis: [
