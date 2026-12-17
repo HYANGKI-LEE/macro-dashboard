@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261217f';
+const VERSION = '20261217g';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -1517,9 +1517,9 @@ const PAGES = {
       { id: 'rs-control', title: '컨트롤그룹 (MoM)', table: FRED_M, unit: '%', digits: 1, bar: true, defs: [
         { color: '--slot-1', label: '컨트롤그룹', exact: RS_CONTROL, transform: 'mom' },
       ], note: '전체에서 자동차·주유소·건자재·외식을 뺀 값' },
-      { id: 'rs-yoy', title: '소매판매 · 컨트롤그룹 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
-        { color: '--slot-1', label: '전체', exact: 'RSAFS', transform: 'yoy' },
-        { color: '--slot-2', label: '컨트롤그룹', exact: RS_CONTROL, transform: 'yoy' },
+      { id: 'rs-yoy', title: '온라인 · 외식 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '온라인 (무점포)', exact: 'RSNSR', transform: 'yoy' },
+        { color: '--slot-2', label: '외식·주점', exact: 'RSFSDP', transform: 'yoy' },
       ] },
     ],
     nipa: [
@@ -2029,22 +2029,33 @@ function compareOption(spec) {
   };
 }
 
+// 차트 만들기 (처음 한 번): 범례 선택 기억 + 도구모음(js/chart-tools.js)
+function mountChart(spec) {
+  if (charts[spec.id]) return;
+  const el = document.getElementById(spec.id);
+  const chart = echarts.init(el);
+  chart.on('legendselectchanged', (e) => { state.legend[spec.id] = e.selected; });
+  charts[spec.id] = chart;
+  ChartTools.attach(chart, el, spec.title);
+}
+
 function drawChart(spec) {
   const page = Object.keys(PAGES).find((p) => PAGES[p].charts.includes(spec));
   const period = state.period[page];
 
-  if (!charts[spec.id]) {
-    charts[spec.id] = echarts.init(document.getElementById(spec.id));
-    charts[spec.id].on('legendselectchanged', (e) => { state.legend[spec.id] = e.selected; });
-  }
+  mountChart(spec);
   if (spec.compare) {
     const option = compareOption(spec);
-    if (option) charts[spec.id].setOption(option, { notMerge: true });
+    if (option) {
+      charts[spec.id].setOption(option, { notMerge: true });
+      ChartTools.reset(charts[spec.id]);
+    }
     document.getElementById(`note-${spec.id}`).textContent = option ? (spec.note || '') : '데이터 없음';
     return;
   }
   const built = buildSeries(spec, period);
   charts[spec.id].setOption(chartOption(spec, built, period), { notMerge: true });
+  ChartTools.reset(charts[spec.id]);
 
   const empty = built.series.filter((s) => !s.data.length).map((s) => s.def.label);
   const notes = [];
@@ -2081,14 +2092,12 @@ function drawPanel(panel, page) {
 
   // 차트: 선택한 업종 (표 순서대로)
   const spec = {
-    id: `chart-${panel.id}`, table: panel.table, unit: '%', digits: 1,
+    id: `chart-${panel.id}`, title: `${panel.title} (${label})`, table: panel.table, unit: '%', digits: 1,
     defs: panel.rows.filter(([t]) => slots.has(t)).map(([t, name]) => ({ label: name, exact: t, transform: mode, color: `--slot-${slots.get(t)}` })),
   };
-  if (!charts[spec.id]) {
-    charts[spec.id] = echarts.init(document.getElementById(spec.id));
-    charts[spec.id].on('legendselectchanged', (e) => { state.legend[spec.id] = e.selected; });
-  }
+  mountChart(spec);
   charts[spec.id].setOption(chartOption(spec, buildSeries(spec, period), period), { notMerge: true });
+  ChartTools.reset(charts[spec.id]);
 
   // 표: 행 = 업종, 열 = 기간 안의 월 (옛날 → 최신)
   const rows = panel.rows.map((row) => {
