@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261210f';
+const VERSION = '20261217a';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -813,7 +813,46 @@ const GROUPS = [['us', '미국']];
 // 지역 연은 제조업 서베이 현재 일반경기 (뉴욕·필라델피아·댈러스, 리치먼드 합성지수, 시카고 제조업). z-score 기준 시작 = 댈러스 시작월
 const RFED_GA = ['GACDISA066MSFRBNY', 'GACDFSA066MSFRBPHI', 'BACTSAMFRBDAL', 'RICH_SA_COMPOSITE', 'CFSBCACTIVITYMFG'];
 const Z_FROM = '2004-06-01';
-const NAV_ORDER = ['growth', 'gdp', 'flow', 'inflation', 'labor', 'industry', 'business', 'ism', 'household', 'housing',
+// 소매판매 (Census MARTS, FRED release 9) 계절조정 금액. [티커, 항목명, 단계, 영문]
+// 컨트롤그룹은 FRED에 시리즈가 없어 업종별 금액으로 계산 (DERIVED). 칼럼 이름이 곧 계산식이라 툴팁에 그대로 보임
+const RS_CONTROL = 'RSAFS−RSMVPD−RSGASS−RSBMGESD−RSFSDP';
+const DERIVED = {
+  [FRED_M]: [{ name: RS_CONTROL, inputs: ['RSAFS', 'RSMVPD', 'RSGASS', 'RSBMGESD', 'RSFSDP'], fn: (t, ...ex) => t - ex.reduce((a, b) => a + b, 0) }],
+};
+function addDerived(name, table) {
+  (DERIVED[name] || []).forEach(({ name: col, inputs, fn }) => {
+    const cols = inputs.map((k) => table.cols[k]);
+    if (cols.some((c) => !c)) return;
+    table.cols[col] = table.dates.map((_, i) => { const xs = cols.map((c) => c[i]); return xs.some((x) => x === null) ? null : fn(...xs); });
+  });
+  return table;
+}
+const RETAIL_ROWS = CPI_ROWS([
+  ['RSAFS', '소매판매 전체 (헤드라인)', 0, 'Retail Trade and Food Services'],
+  ['RSFSXMV', '자동차 제외 (근원)', 1, 'Retail Trade and Food Services, ex Auto'],
+  ['MARTSSM44W72USS', '자동차·주유소 제외', 1, 'Retail Trade and Food Services, ex Auto and Gasoline Stations'],
+  [RS_CONTROL, '컨트롤그룹 (핵심)', 1, 'Control group: ex Auto, Gasoline, Building Materials, Food Services'],
+  ['RSXFS', '소매업 (외식 제외)', 1, 'Retail Trade'],
+  ['RSMVPD', '자동차·부품', 1, 'Motor Vehicle and Parts Dealers'],
+  ['RSAOMV', '자동차 판매점', 2, 'Auto and Other Motor Vehicles'],
+  ['RSFHFS', '가구·인테리어', 1, 'Furniture and Home Furnishings Stores'],
+  ['RSEAS', '전자제품·가전', 1, 'Electronics and Appliance Stores'],
+  ['RSBMGESD', '건자재·정원용품', 1, 'Building Material and Garden Equipment and Supplies Dealers'],
+  ['RSDBS', '식음료점', 1, 'Food and Beverage Stores'],
+  ['RSGCS', '식료품점', 2, 'Grocery Stores'],
+  ['RSHPCS', '건강·미용', 1, 'Health and Personal Care Stores'],
+  ['RSGASS', '주유소', 1, 'Gasoline Stations'],
+  ['RSCCAS', '의류·액세서리', 1, 'Clothing and Clothing Access. Stores'],
+  ['RSSGHBMS', '스포츠·취미·서적', 1, 'Sporting Goods, Hobby, Book, and Music Stores'],
+  ['RSGMS', '종합소매점', 1, 'General Merchandise Stores'],
+  ['RSDSELD', '백화점', 2, 'Department Stores'],
+  ['RSMSR', '기타 소매점', 1, 'Miscellaneous Store Retailers'],
+  ['RSNSR', '무점포 (온라인 등)', 1, 'Nonstore Retailers'],
+  ['RSFSDP', '외식·주점', 1, 'Food Services and Drinking Places'],
+]);
+const RETAIL_MODES = [{ key: 'mom', label: 'MoM (전월비)' }, { key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'raw', label: '금액' }];
+
+const NAV_ORDER = ['growth', 'gdp', 'flow', 'inflation', 'labor', 'industry', 'business', 'ism', 'household', 'retail', 'housing',
   'trade', 'fiscal', 'money', 'banks', 'finance', 'credit'];
 
 const PAGES = {
@@ -1226,7 +1265,33 @@ const PAGES = {
   // 기업/생산: 제조업 = Census M3 내구재 주문 (FRED 월별, 계절조정)
   // panels: 차트 그리드 아래 전체 폭 블록 (MoM/YoY 버튼 + 선택 업종 추이 차트 + 변동률 표)
   industry: { group: 'us', title: '산업', charts: [] },
-  household: { group: 'us', title: '개인·가계', desc: '준비 중이에요.', charts: [] },
+  household: { group: 'us', title: '개인·가계', charts: [] },
+  retail: {
+    group: 'us',
+    parent: 'household',
+    title: '소매판매',
+    desc: '미국 인구조사국(Census) 소매판매 속보치 (FRED, 월별, 계절조정). 물가를 반영하지 않은 명목 금액이라 휘발유 등 가격이 오르면 판매액도 늘어요.',
+    rangeStarts: [2022], // 2020~21년 급등락이 커서 최근 흐름이 안 보이므로 2022~ 를 기본으로
+    defaultPeriod: 's2022',
+    cols: 3,
+    charts: [
+      { id: 'rs-mom', title: '소매판매 · 자동차 제외 (MoM)', table: FRED_M, unit: '%', digits: 1, bar: true, defs: [
+        { color: '--slot-1', label: '전체', exact: 'RSAFS', transform: 'mom' },
+        { color: '--slot-2', label: '자동차 제외', exact: 'RSFSXMV', transform: 'mom' },
+      ] },
+      { id: 'rs-control', title: '컨트롤그룹 (MoM)', table: FRED_M, unit: '%', digits: 1, bar: true, defs: [
+        { color: '--slot-1', label: '컨트롤그룹', exact: RS_CONTROL, transform: 'mom' },
+      ], note: '전체에서 자동차·주유소·건자재·외식을 뺀 값' },
+      { id: 'rs-yoy', title: '소매판매 · 컨트롤그룹 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '전체', exact: 'RSAFS', transform: 'yoy' },
+        { color: '--slot-2', label: '컨트롤그룹', exact: RS_CONTROL, transform: 'yoy' },
+      ] },
+    ],
+    nipa: [
+      { id: 'rs-table', title: '업종별 소매판매 (계절조정)', unit: '백만 달러', digits: 0, modes: RETAIL_MODES, rows: RETAIL_ROWS, sep: [6], src: 'https://fred.stlouisfed.org/release/tables?rid=9&eid=201241',
+        note: '컨트롤그룹은 FRED에 시리즈가 없어 업종별 금액으로 계산했어요(전체 − 자동차 − 주유소 − 건자재 − 외식). 속보치라 다음 달에 수정될 수 있어요. 백화점은 FRED에 2025년 3월까지만 있어요.' },
+    ],
+  },
   // 대차대조표: 연준 Financial Accounts(Z.1). 하위 탭 = 부문별 대차대조표
   flow: {
     group: 'us',
@@ -1942,7 +2007,7 @@ function buildPages() {
   });
 
   // src: 원표 링크 (FRED 발표표 등)
-  const src = (c) => (c.src ? `<p class="note src"><a href="${c.src}" target="_blank" rel="noopener">${c.src.includes('federalreserve.gov') ? '연준' : 'FRED'} 원표 보기 ↗</a></p>` : '');
+  const src = (c) => (c.src ? `<p class="note src"><a href="${c.src}" target="_blank" rel="noopener">${c.src.includes('federalreserve.gov') ? '연준' : c.src.includes('bls.gov') ? 'BLS' : 'FRED'} 원표 보기 ↗</a></p>` : '');
   for (const [id, cfg] of Object.entries(PAGES)) {
     const cell = (c) => `
       <div${c.wide ? ' class="wide"' : ''}>
@@ -2016,7 +2081,7 @@ worker.onmessage = (e) => {
   const { name } = e.data;
   const p = pending[name];
   delete pending[name];
-  if (e.data.ok) { state.data[name] = e.data.table; p.resolve(); } else p.reject(new Error(e.data.error));
+  if (e.data.ok) { state.data[name] = addDerived(name, e.data.table); p.resolve(); } else p.reject(new Error(e.data.error));
 };
 
 function loadTable(name) {
@@ -2193,7 +2258,7 @@ function setupFilters(page) {
   document.getElementById(`updated-${page}`).textContent = updatedText(page);
   if (!PAGES[page].charts.length && !PAGES[page].nipa) return;
   const singles = yearsWithData(page).map(yearPeriod);
-  const ranges = [MAX_PERIOD, ...RANGE_STARTS.map(sincePeriod)];
+  const ranges = [MAX_PERIOD, ...[...RANGE_STARTS, ...(PAGES[page].rangeStarts || [])].map(sincePeriod)];
   // 기본 기간: defaultPeriod(예: 's2000') 가 있으면 그것, 없으면 가장 최근 연도
   state.period[page] = ranges.find((r) => r.key === PAGES[page].defaultPeriod) || singles[singles.length - 1] || MAX_PERIOD;
   const years = document.querySelector(`[data-years="${page}"]`);

@@ -328,15 +328,18 @@ ids_M = [
 
     #--Dollar value (SA)
     'RSMVPD',  # Advance Retail Sales: Motor Vehicle and Parts Dealers
+    'RSAOMV', # Advance Retail Sales: Auto and Other Motor Vehicles
     'RSFHFS', # Advance Retail Sales: Furniture and Home Furnishings Stores
     'RSEAS', # Advance Retail Sales: Electronics and Appliance Stores
     'RSBMGESD', # Advance Retail Sales: Building Materials, Garden Equipment and Supplies Dealers
     'RSDBS', # Advance Retail Sales: Food and Beverage Stores
+    'RSGCS', # Advance Retail Sales: Grocery Stores
     'RSHPCS', # Advance Retail Sales: Health and Personal Care Stores
     'RSGASS', # Advance Retail Sales: Gasoline Stations
     'RSCCAS', # Advance Retail Sales: Clothing and Clothing Accessory Stores
     'RSSGHBMS', # Advance Retail Sales: Sporting Goods, Hobby, Musical Instrument, and Book Stores
     'RSGMS', # Advance Retail Sales: General Merchandise Stores
+    'RSDSELD', # Advance Retail Sales: Department Stores
     'RSMSR', # Advance Retail Sales: Miscellaneous Store Retailers
     'RSNSR', # Advance Retail Sales: Nonstore Retailers
     'RSFSDP', # Advance Retail Sales: Food Services and Drinking Places
