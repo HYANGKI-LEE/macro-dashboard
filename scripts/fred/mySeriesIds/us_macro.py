@@ -630,6 +630,89 @@ ids_M = [
     'CAPUTLB562A3CS', # Capacity Utilization: Stage-of-Process: Primary & Semifinished Processing
     'CAPUTLB5640CS', # Capacity Utilization: Stage-of-Process: Finished Processing
 
+    # G.17 세부 업종 (FRED release 13, eid 49745 생산 · 50002 가동률), SA
+    'IPFPNSS', # Industrial Production: Final products and nonindustrial supplies
+    'IPDCONGD', # Industrial Production: Durable
+    'IPB51110S', # Industrial Production: Automotive products
+    'IPB51121S', # Industrial Production: Home electronics
+    'IPB51122S', # Industrial Production: Appliances, furniture, carpeting
+    'IPB51123S', # Industrial Production: Miscellaneous goods
+    'IPNCONGD', # Industrial Production: Nondurable
+    'IPB51210S', # Industrial Production: Non-energy
+    'IPB51211S', # Industrial Production: Foods and tobacco
+    'IPB51212S', # Industrial Production: Clothing
+    'IPB51213S', # Industrial Production: Chemical products
+    'IPB51214S', # Industrial Production: Paper products
+    'IPB51220S', # Industrial Production: Energy
+    'IPB52110S', # Industrial Production: Transit
+    'IPB52120S', # Industrial Production: Information processing
+    'IPB52130S', # Industrial Production: Industrial and other
+    'IPB52300S', # Industrial Production: Defense and space equipment
+    'IPB54200S', # Industrial Production: Business supplies
+    'IPZ53010S', # Industrial Production: Non-energy
+    'IPDMAT', # Industrial Production: Durable
+    'IPB53110S', # Industrial Production: Consumer parts
+    'IPB53120S', # Industrial Production: Equipment parts
+    'IPB53130S', # Industrial Production: Other
+    'IPNMAT', # Industrial Production: Nondurable
+    'IPB53210S', # Industrial Production: Textile
+    'IPB53220S', # Industrial Production: Paper
+    'IPB53230S', # Industrial Production: Chemical
+    'IPB53300S', # Industrial Production: Energy
+    'IPMAN', # Industrial Production: Manufacturing (NAICS)
+    'IPDMAN', # Industrial Production: Durable manufacturing
+    'IPG321S', # Industrial Production: Wood products
+    'IPG327S', # Industrial Production: Nonmetallic mineral products
+    'IPG331S', # Industrial Production: Primary metals
+    'IPG332S', # Industrial Production: Fabricated metal products
+    'IPG333S', # Industrial Production: Machinery
+    'IPG334S', # Industrial Production: Computer and electronic products
+    'IPG335S', # Industrial Production: Electrical equip., appliances, and component
+    'IPG3361T3S', # Industrial Production: Motor vehicles and parts
+    'IPG3364T9S', # Industrial Production: Aerospace and miscellaneous transportation equipment
+    'IPG337S', # Industrial Production: Furniture and related products
+    'IPG339S', # Industrial Production: Miscellaneous
+    'IPNMAN', # Industrial Production: Nondurable manufacturing
+    'IPG311A2S', # Industrial Production: Food, beverage, and tobacco products
+    'IPG313A4S', # Industrial Production: Textile and product mills
+    'IPG315A6S', # Industrial Production: Apparel and leather
+    'IPG322S', # Industrial Production: Paper
+    'IPG323S', # Industrial Production: Printing and support
+    'IPG324S', # Industrial Production: Petroleum and coal products
+    'IPG325S', # Industrial Production: Chemicals
+    'IPG326S', # Industrial Production: Plastics and rubber products
+    'IPGMFOS', # Industrial Production: Other manufacturing (non-NAICS)
+    'IPG2211S', # Industrial Production: Electric
+    'IPG2212S', # Industrial Production: Natural gas
+    'MCUMFN', # Capacity Utilization: Manufacturing (NAICS)
+    'CAPUTLGMFDS', # Capacity Utilization: Durable manufacturing
+    'CAPUTLG321S', # Capacity Utilization: Wood products
+    'CAPUTLG327S', # Capacity Utilization: Nonmetallic mineral products
+    'CAPUTLG331S', # Capacity Utilization: Primary metals
+    'CAPUTLG332S', # Capacity Utilization: Fabricated metal products
+    'CAPUTLG333S', # Capacity Utilization: Machinery
+    'CAPUTLG334S', # Capacity Utilization: Computer and electronic products
+    'CAPUTLG335S', # Capacity Utilization: Electrical equip., appliances, and components
+    'CAPUTLG3361T3S', # Capacity Utilization: Motor vehicles and parts
+    'CAPUTLG3364T9S', # Capacity Utilization: Aerospace and miscellaneous transportation equipment
+    'CAPUTLG337S', # Capacity Utilization: Furniture and related products
+    'CAPUTLG339S', # Capacity Utilization: Miscellaneous
+    'CAPUTLGMFNS', # Capacity Utilization: Nondurable manufacturing
+    'CAPUTLG311A2S', # Capacity Utilization: Food, beverage, and tobacco products
+    'CAPUTLG313A4S', # Capacity Utilization: Textile and product mills
+    'CAPUTLG315A6S', # Capacity Utilization: Apparel and leather
+    'CAPUTLG322S', # Capacity Utilization: Paper
+    'CAPUTLG323S', # Capacity Utilization: Printing and support
+    'CAPUTLG324S', # Capacity Utilization: Petroleum and coal products
+    'CAPUTLG325S', # Capacity Utilization: Chemicals
+    'CAPUTLG326S', # Capacity Utilization: Plastics and rubber products
+    'CAPUTLGMFOS', # Capacity Utilization: Other manufacturing (non-NAICS)
+    'CAPUTLHITEK2S', # Capacity Utilization: Selected high-technology industries
+    'CAPUTLG3341S', # Capacity Utilization: Computers and peripheral equipment
+    'CAPUTLG3342S', # Capacity Utilization: Communications equipment
+    'CAPUTLX50HTKS', # Capacity Utilization: Total industry
+    'CAPUTLX4HTK2S', # Capacity Utilization: Manufacturing
+
     # Manufacturing - Census Bureau
     'MNFCTRIMSA', # Manufacturers Inventories
     'MNFCTRSMSA', # Manufacturers Sales
