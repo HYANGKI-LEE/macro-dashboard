@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261217a';
+const VERSION = '20261217b';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -816,8 +816,9 @@ const Z_FROM = '2004-06-01';
 // 소매판매 (Census MARTS, FRED release 9) 계절조정 금액. [티커, 항목명, 단계, 영문]
 // 컨트롤그룹은 FRED에 시리즈가 없어 업종별 금액으로 계산 (DERIVED). 칼럼 이름이 곧 계산식이라 툴팁에 그대로 보임
 const RS_CONTROL = 'RSAFS−RSMVPD−RSGASS−RSBMGESD−RSFSDP';
+const RS_CONTROL_N = 'RSAFSNA−RSMVPDN−RSGASSN−RSBMGESDN−RSFSDPN';
 const DERIVED = {
-  [FRED_M]: [{ name: RS_CONTROL, inputs: ['RSAFS', 'RSMVPD', 'RSGASS', 'RSBMGESD', 'RSFSDP'], fn: (t, ...ex) => t - ex.reduce((a, b) => a + b, 0) }],
+  [FRED_M]: [RS_CONTROL, RS_CONTROL_N].map((name) => ({ name, inputs: name.split('−'), fn: (t, ...ex) => t - ex.reduce((a, b) => a + b, 0) })),
 };
 function addDerived(name, table) {
   (DERIVED[name] || []).forEach(({ name: col, inputs, fn }) => {
@@ -827,28 +828,104 @@ function addDerived(name, table) {
   });
   return table;
 }
-const RETAIL_ROWS = CPI_ROWS([
+// 위계는 Monthly Retail Trade 발표표(FRED release 436). 업종 큰 줄은 속보(MARTS), 세부 줄은 확정 집계(MRTS)라 한 달 늦음.
+// 2025년 초에 끝난 백화점·창고형 시리즈는 후속 시리즈(4522SMY, SM4523~)로 바꿔 넣고, 발표가 중단된 업종(남성 의류·보석 등)은 뺌
+const RETAIL_SA = CPI_ROWS([
   ['RSAFS', '소매판매 전체 (헤드라인)', 0, 'Retail Trade and Food Services'],
-  ['RSFSXMV', '자동차 제외 (근원)', 1, 'Retail Trade and Food Services, ex Auto'],
-  ['MARTSSM44W72USS', '자동차·주유소 제외', 1, 'Retail Trade and Food Services, ex Auto and Gasoline Stations'],
+  ['RSFSXMV', '자동차 제외 (근원)', 1, 'Retail Trade and Food Services, excluding Auto'],
+  ['MARTSSM44Z72USS', '주유소 제외', 1, 'Retail Trade and Food Services, excluding Gasoline Stations'],
+  ['MARTSSM44W72USS', '자동차·주유소 제외', 1, 'Retail Trade and Food Services, excluding Auto and Gasoline Stations'],
   [RS_CONTROL, '컨트롤그룹 (핵심)', 1, 'Control group: ex Auto, Gasoline, Building Materials, Food Services'],
   ['RSXFS', '소매업 (외식 제외)', 1, 'Retail Trade'],
+  ['MRTSSM4400AUSS', '소매업 (자동차 제외)', 2, 'Retail Trade, excluding Auto'],
+  ['MRTSSM4400CUSS', 'GAFO (백화점형 상품)', 1, 'GAFO (General Merchandise Normally Sold in Department Stores)'],
   ['RSMVPD', '자동차·부품', 1, 'Motor Vehicle and Parts Dealers'],
-  ['RSAOMV', '자동차 판매점', 2, 'Auto and Other Motor Vehicles'],
+  ['RSAOMV', '자동차·기타 차량', 2, 'Auto and Other Motor Vehicles'],
+  ['MRTSSM4413USS', '자동차 부품·타이어', 2, 'Automotive Parts, Acc., and Tire Stores'],
   ['RSFHFS', '가구·인테리어', 1, 'Furniture and Home Furnishings Stores'],
   ['RSEAS', '전자제품·가전', 1, 'Electronics and Appliance Stores'],
-  ['RSBMGESD', '건자재·정원용품', 1, 'Building Material and Garden Equipment and Supplies Dealers'],
+  ['RSBMGESD', '건자재·정원용품', 1, 'Building Mat. and Garden Equip. and Supplies Dealers'],
+  ['MRTSSM4441USS', '건자재', 2, 'Building Mat. and Supplies Dealers'],
   ['RSDBS', '식음료점', 1, 'Food and Beverage Stores'],
   ['RSGCS', '식료품점', 2, 'Grocery Stores'],
+  ['MRTSSM4453USS', '주류 판매점', 2, 'Beer, Wine, and Liquor Stores'],
   ['RSHPCS', '건강·미용', 1, 'Health and Personal Care Stores'],
+  ['MRTSSM44611USS', '약국·드러그스토어', 2, 'Pharmacies and Drug Stores'],
   ['RSGASS', '주유소', 1, 'Gasoline Stations'],
   ['RSCCAS', '의류·액세서리', 1, 'Clothing and Clothing Access. Stores'],
+  ['MRTSSM4481USS', '의류점', 2, 'Clothing Stores'],
+  ['MRTSSM44812USS', '여성 의류', 3, 'Women\'s Clothing Stores'],
+  ['MRTSSM4482USS', '신발', 2, 'Shoe Stores'],
   ['RSSGHBMS', '스포츠·취미·서적', 1, 'Sporting Goods, Hobby, Book, and Music Stores'],
   ['RSGMS', '종합소매점', 1, 'General Merchandise Stores'],
-  ['RSDSELD', '백화점', 2, 'Department Stores'],
+  ['4522SMY', '백화점', 2, 'Department Stores'],
+  ['SM4523USS', '기타 종합소매 (창고형 포함)', 2, 'General Merchandise Stores, Including Warehouse Clubs & Supercenters'],
+  ['SM452311USS', '창고형 클럽·슈퍼센터', 3, 'Warehouse Clubs and Supercenters'],
+  ['SM452319USS', '그 외 종합소매', 3, 'All Other General Merchandise Stores'],
   ['RSMSR', '기타 소매점', 1, 'Miscellaneous Store Retailers'],
   ['RSNSR', '무점포 (온라인 등)', 1, 'Nonstore Retailers'],
+  ['MRTSSM4541USS', '온라인·통신판매', 2, 'Electronic Shopping and Mail-order Houses'],
+  ['MRTSSM45431USS', '연료 판매', 2, 'Fuel Dealers'],
   ['RSFSDP', '외식·주점', 1, 'Food Services and Drinking Places'],
+]);
+// 원계열: 계절조정판이 없는 업종(신차·중고차, 슈퍼마켓, 서점 등)까지
+const RETAIL_NSA = CPI_ROWS([
+  ['RSAFSNA', '소매판매 전체 (헤드라인)', 0, 'Retail Trade and Food Services'],
+  ['RSFSXMVN', '자동차 제외 (근원)', 1, 'Retail Trade and Food Services, excluding Auto'],
+  ['MARTSSM44Z72USN', '주유소 제외', 1, 'Retail Trade and Food Services, excluding Gasoline Stations'],
+  ['MARTSSM44W72USN', '자동차·주유소 제외', 1, 'Retail Trade and Food Services, excluding Auto and Gasoline Stations'],
+  [RS_CONTROL_N, '컨트롤그룹 (핵심)', 1, 'Control group: ex Auto, Gasoline, Building Materials, Food Services'],
+  ['RSXFSN', '소매업 (외식 제외)', 1, 'Retail Trade'],
+  ['MRTSSM4400AUSN', '소매업 (자동차 제외)', 2, 'Retail Trade, excluding Auto'],
+  ['MRTSSM4400CUSN', 'GAFO (백화점형 상품)', 1, 'GAFO (General Merchandise Normally Sold in Department Stores)'],
+  ['RSMVPDN', '자동차·부품', 1, 'Motor Vehicle and Parts Dealers'],
+  ['RSAOMVN', '자동차·기타 차량', 2, 'Auto and Other Motor Vehicles'],
+  ['MRTSSM4411USN', '자동차 딜러', 3, 'Automobile Dealers', 1],
+  ['MRTSSM44111USN', '신차 딜러', 4, 'New Car Dealers', 1],
+  ['MRTSSM44112USN', '중고차 딜러', 4, 'Used Car Dealers', 1],
+  ['MRTSSM4413USN', '자동차 부품·타이어', 2, 'Automotive Parts, Acc., and Tire Stores'],
+  ['RSFHFSN', '가구·인테리어', 1, 'Furniture and Home Furnishings Stores'],
+  ['MRTSSM4421USN', '가구점', 2, 'Furniture Stores'],
+  ['RSEASN', '전자제품·가전', 1, 'Electronics and Appliance Stores'],
+  ['SM443141USN', '가전 매장', 2, 'Household Appliance Stores'],
+  ['MRTSSM443142USN', '전자제품 매장', 2, 'Electronics Stores'],
+  ['RSBMGESDN', '건자재·정원용품', 1, 'Building Mat. and Garden Equip. and Supplies Dealers'],
+  ['MRTSSM4441USN', '건자재', 2, 'Building Mat. and Supplies Dealers'],
+  ['MRTSSM44412USN', '페인트·벽지', 3, 'Paint and Wallpaper Stores', 1],
+  ['MRTSSM44413USN', '철물점', 3, 'Hardware Stores', 1],
+  ['RSDBSN', '식음료점', 1, 'Food and Beverage Stores'],
+  ['RSGCSN', '식료품점', 2, 'Grocery Stores'],
+  ['MRTSSM44511USN', '슈퍼마켓 (편의점 제외)', 3, 'Supermarkets and Other Grocery (Except Convenience) Stores', 1],
+  ['MRTSSM4453USN', '주류 판매점', 2, 'Beer, Wine, and Liquor Stores'],
+  ['RSHPCSN', '건강·미용', 1, 'Health and Personal Care Stores'],
+  ['MRTSSM44611USN', '약국·드러그스토어', 2, 'Pharmacies and Drug Stores'],
+  ['RSGASSN', '주유소', 1, 'Gasoline Stations'],
+  ['RSCCASN', '의류·액세서리', 1, 'Clothing and Clothing Access. Stores'],
+  ['MRTSSM4481USN', '의류점', 2, 'Clothing Stores'],
+  ['MRTSSM44812USN', '여성 의류', 3, 'Women\'s Clothing Stores', 1],
+  ['MRTSSM44814USN', '패밀리 의류', 3, 'Family Clothing Stores', 1],
+  ['MRTSSM44819USN', '기타 의류', 3, 'Other Clothing Stores', 1],
+  ['MRTSSM4482USN', '신발', 2, 'Shoe Stores'],
+  ['RSSGHBMSN', '스포츠·취미·서적', 1, 'Sporting Goods, Hobby, Book, and Music Stores'],
+  ['MRTSSM45111USN', '스포츠용품', 2, 'Sporting Goods Stores'],
+  ['MRTSSM45112USN', '취미·완구·게임', 2, 'Hobby, Toy, and Game Stores'],
+  ['MRTSSM451211USN', '서점', 2, 'Book Stores'],
+  ['RSGMSN', '종합소매점', 1, 'General Merchandise Stores'],
+  ['4522SMN', '백화점', 2, 'Department Stores'],
+  ['SM4523USN', '기타 종합소매 (창고형 포함)', 2, 'General Merchandise Stores, Including Warehouse Clubs & Supercenters'],
+  ['SM452311USN', '창고형 클럽·슈퍼센터', 3, 'Warehouse Clubs and Supercenters', 1],
+  ['SM452319USN', '그 외 종합소매', 3, 'All Other General Merchandise Stores', 1],
+  ['RSMSRN', '기타 소매점', 1, 'Miscellaneous Store Retailers'],
+  ['MRTSSM4532USN', '사무용품·문구·선물', 2, 'Office Supplies, Stationery, and Gift Stores'],
+  ['MRTSSM45321USN', '사무용품·문구', 3, 'Office Supplies and Stationery Stores', 1],
+  ['MRTSSM45322USN', '선물·기념품', 3, 'Gift, Novelty, and Souvenir Stores', 1],
+  ['MRTSSM45330USN', '중고품점', 2, 'Used Merchandise Stores'],
+  ['RSNSRN', '무점포 (온라인 등)', 1, 'Nonstore Retailers'],
+  ['MRTSSM4541USN', '온라인·통신판매', 2, 'Electronic Shopping and Mail-order Houses'],
+  ['MRTSSM45431USN', '연료 판매', 2, 'Fuel Dealers'],
+  ['RSFSDPN', '외식·주점', 1, 'Food Services and Drinking Places'],
+  ['MRTSSM7225USN', '음식점', 2, 'Restaurants and Other Eating Places'],
+  ['SM72251XUSN', '간편식·패스트푸드 등', 3, 'Limited Service Eating Places', 1],
 ]);
 const RETAIL_MODES = [{ key: 'mom', label: 'MoM (전월비)' }, { key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'raw', label: '금액' }];
 
@@ -1288,8 +1365,10 @@ const PAGES = {
       ] },
     ],
     nipa: [
-      { id: 'rs-table', title: '업종별 소매판매 (계절조정)', unit: '백만 달러', digits: 0, modes: RETAIL_MODES, rows: RETAIL_ROWS, sep: [6], src: 'https://fred.stlouisfed.org/release/tables?rid=9&eid=201241',
-        note: '컨트롤그룹은 FRED에 시리즈가 없어 업종별 금액으로 계산했어요(전체 − 자동차 − 주유소 − 건자재 − 외식). 속보치라 다음 달에 수정될 수 있어요. 백화점은 FRED에 2025년 3월까지만 있어요.' },
+      { id: 'rs-table', title: '업종별 소매판매', digits: 0, modes: RETAIL_MODES, foldByVariant: true, sep: [9], src: 'https://fred.stlouisfed.org/release/tables?rid=436&eid=204774', variants: [
+        { key: 'sa', label: '계절조정', rows: RETAIL_SA, unit: '백만 달러', mode: 'mom' },
+        { key: 'nsa', label: '원계열 (더 세부)', rows: RETAIL_NSA, unit: '백만 달러', mode: 'yoy' },
+      ], note: '큰 업종은 속보치, 세부 업종은 한 달 늦게 나와서 최신 달이 비어 있어요. 원계열은 계절 요인이 커서 YoY로 보세요. 컨트롤그룹은 전체 − 자동차 − 주유소 − 건자재 − 외식으로 계산했어요. ▸ 줄을 누르면 더 세부 업종이 펼쳐져요.' },
     ],
   },
   // 대차대조표: 연준 Financial Accounts(Z.1). 하위 탭 = 부문별 대차대조표
@@ -2271,7 +2350,12 @@ function setupFilters(page) {
     buttons(document.querySelector(`[data-mode="${p.id}"]`), [modes], panelState(p).mode, (m) => { panelState(p).mode = m.key; drawPanel(p, page); });
   });
   (PAGES[page].nipa || []).filter((n) => n.variants).forEach((n) => {
-    buttons(document.querySelector(`[data-nipa-var="${n.id}"]`), [n.variants], nipaState(n).variant, (v) => { nipaState(n).variant = v.key; drawNipa(n, page); });
+    buttons(document.querySelector(`[data-nipa-var="${n.id}"]`), [n.variants], nipaState(n).variant, (v) => {
+      nipaState(n).variant = v.key;
+      // 판에 기본 기준(mode)이 있으면 그 버튼을 눌러 맞춤 (원계열 → YoY)
+      const k = v.mode && v.mode !== nipaState(n).mode ? nipaModes(n).findIndex((m) => m.key === v.mode) : -1;
+      if (k >= 0) document.querySelectorAll(`[data-nipa-mode="${n.id}"] button`)[k].click(); else drawNipa(n, page);
+    });
   });
   (PAGES[page].nipa || []).filter((n) => n.modes).forEach((n) => {
     buttons(document.querySelector(`[data-nipa-mode="${n.id}"]`), [nipaModes(n)], nipaState(n).mode, (m) => { nipaState(n).mode = m.key; drawNipa(n, page); });

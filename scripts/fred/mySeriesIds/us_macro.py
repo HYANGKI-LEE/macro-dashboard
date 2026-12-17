@@ -339,10 +339,84 @@ ids_M = [
     'RSCCAS', # Advance Retail Sales: Clothing and Clothing Accessory Stores
     'RSSGHBMS', # Advance Retail Sales: Sporting Goods, Hobby, Musical Instrument, and Book Stores
     'RSGMS', # Advance Retail Sales: General Merchandise Stores
-    'RSDSELD', # Advance Retail Sales: Department Stores
     'RSMSR', # Advance Retail Sales: Miscellaneous Store Retailers
     'RSNSR', # Advance Retail Sales: Nonstore Retailers
     'RSFSDP', # Advance Retail Sales: Food Services and Drinking Places
+
+    #--세부 업종 (FRED category 6 / release 436, 확정 집계라 속보보다 한 달 늦음), SA
+    'MARTSSM44Z72USS', # Advance Retail Sales: Retail Trade and Food Services, Excluding Gasoline Stations
+    'MRTSSM4400AUSS', # Retail Sales: Retail Trade, Excluding Motor Vehicle and Parts Dealers
+    'MRTSSM4400CUSS', # Retail Sales: GAFO (General Merchandise Normally Sold in Department Stores)
+    'MRTSSM4413USS', # Retail Sales: Automotive Parts, Accessory, and Tire Stores
+    'MRTSSM4441USS', # Retail Sales: Building Materials and Supplies Dealers
+    'MRTSSM4453USS', # Retail Sales: Beer, Wine, and Liquor Stores
+    'MRTSSM44611USS', # Retail Sales: Pharmacies and Drug Stores
+    'MRTSSM4481USS', # Retail Sales: Clothing Stores
+    'MRTSSM44812USS', # Retail Sales: Women's Clothing Stores
+    'MRTSSM4482USS', # Retail Sales: Shoe Stores
+    '4522SMY', # Advance Retail Sales: Department Stores
+    'SM4523USS', # Retail Sales: General Merchandise Stores, Including Warehouse Clubs & Supercenters
+    'SM452311USS', # Retail Sales: Warehouse Clubs and Supercenters
+    'SM452319USS', # Retail Sales: All Other General Merchandise Stores
+    'MRTSSM4541USS', # Retail Sales: Electronic Shopping and Mail-Order Houses
+    'MRTSSM45431USS', # Retail Sales: Fuel Dealers
+
+    #--원계열 (NSA): 속보 + 세부 업종
+    'RSAFSNA', # Advance Retail Sales: Retail Trade and Food Services (NSA)
+    'RSFSXMVN', # Advance Retail Sales: Retail Trade and Food Services, Excluding Motor Vehicle and Parts Dealers (NSA)
+    'MARTSSM44Z72USN', # Advance Retail Sales: Retail Trade and Food Services, Excluding Gasoline Stations (NSA)
+    'MARTSSM44W72USN', # Advance Retail Sales: Retail Trade and Food Services, Excluding Motor Vehicle and Parts Dealers and Gasoline Stations (NSA)
+    'RSXFSN', # Advance Retail Sales: Retail Trade (NSA)
+    'MRTSSM4400AUSN', # Retail Sales: Retail Trade, Excluding Motor Vehicle and Parts Dealers (NSA)
+    'MRTSSM4400CUSN', # Retail Sales: GAFO (General Merchandise Normally Sold in Department Stores) (NSA)
+    'RSMVPDN', # Advance Retail Sales: Motor Vehicle and Parts Dealers (NSA)
+    'RSAOMVN', # Advance Retail Sales: Auto and Other Motor Vehicle Dealers (NSA)
+    'MRTSSM4411USN', # Retail Sales: Automobile Dealers (NSA)
+    'MRTSSM44111USN', # Retail Sales: New Car Dealers (NSA)
+    'MRTSSM44112USN', # Retail Sales: Used Car Dealers (NSA)
+    'MRTSSM4413USN', # Retail Sales: Automotive Parts, Accessory, and Tire Stores (NSA)
+    'RSFHFSN', # Advance Retail Sales: Furniture and Home Furnishings Stores (NSA)
+    'MRTSSM4421USN', # Retail Sales: Furniture Stores (NSA)
+    'RSEASN', # Advance Retail Sales: Electronics and Appliance Stores (NSA)
+    'SM443141USN', # Retail Sales: Household Appliance Stores (NSA)
+    'MRTSSM443142USN', # Retail Sales: Electronics Stores (NSA)
+    'RSBMGESDN', # Advance Retail Sales: Building Materials, Garden Equipment and Supplies Dealers (NSA)
+    'MRTSSM4441USN', # Retail Sales: Building Materials and Supplies Dealers (NSA)
+    'MRTSSM44412USN', # Retail Sales: Paint and Wallpaper Stores (NSA)
+    'MRTSSM44413USN', # Retail Sales: Hardware Stores (NSA)
+    'RSDBSN', # Advance Retail Sales: Food and Beverage Stores (NSA)
+    'RSGCSN', # Advance Retail Sales: Grocery Stores (NSA)
+    'MRTSSM44511USN', # Retail Sales: Supermarkets and Other Grocery (Except Convenience) Stores (NSA)
+    'MRTSSM4453USN', # Retail Sales: Beer, Wine, and Liquor Stores (NSA)
+    'RSHPCSN', # Advance Retail Sales: Health and Personal Care Stores (NSA)
+    'MRTSSM44611USN', # Retail Sales: Pharmacies and Drug Stores (NSA)
+    'RSGASSN', # Advance Retail Sales: Gasoline Stations (NSA)
+    'RSCCASN', # Advance Retail Sales: Clothing and Clothing Accessory Stores (NSA)
+    'MRTSSM4481USN', # Retail Sales: Clothing Stores (NSA)
+    'MRTSSM44812USN', # Retail Sales: Women's Clothing Stores (NSA)
+    'MRTSSM44814USN', # Retail Sales: Family Clothing Stores (NSA)
+    'MRTSSM44819USN', # Retail Sales: Other Clothing Stores (NSA)
+    'MRTSSM4482USN', # Retail Sales: Shoe Stores (NSA)
+    'RSSGHBMSN', # Advance Retail Sales: Sporting Goods, Hobby, Musical Instrument, and Book Stores (NSA)
+    'MRTSSM45111USN', # Retail Sales: Sporting Goods Stores (NSA)
+    'MRTSSM45112USN', # Retail Sales: Hobby, Toy, and Game Stores (NSA)
+    'MRTSSM451211USN', # Retail Sales: Book Stores (NSA)
+    'RSGMSN', # Advance Retail Sales: General Merchandise Stores (NSA)
+    '4522SMN', # Advance Retail Sales: Department Stores (NSA)
+    'SM4523USN', # Retail Sales: General Merchandise Stores, Including Warehouse Clubs & Supercenters (NSA)
+    'SM452311USN', # Retail Sales: Warehouse Clubs and Supercenters (NSA)
+    'SM452319USN', # Retail Sales: All Other General Merchandise Stores (NSA)
+    'RSMSRN', # Advance Retail Sales: Miscellaneous Store Retailers (NSA)
+    'MRTSSM4532USN', # Retail Sales: Office Supplies, Stationery, and Gift Stores (NSA)
+    'MRTSSM45321USN', # Retail Sales: Office Supplies and Stationery Stores (NSA)
+    'MRTSSM45322USN', # Retail Sales: Gift, Novelty, and Souvenir Stores (NSA)
+    'MRTSSM45330USN', # Retail Sales: Used Merchandise Stores (NSA)
+    'RSNSRN', # Advance Retail Sales: Nonstore Retailers (NSA)
+    'MRTSSM4541USN', # Retail Sales: Electronic Shopping and Mail-Order Houses (NSA)
+    'MRTSSM45431USN', # Retail Sales: Fuel Dealers (NSA)
+    'RSFSDPN', # Advance Retail Sales: Food Services and Drinking Places (NSA)
+    'MRTSSM7225USN', # Retail Sales: Restaurants and Other Eating Places (NSA)
+    'SM72251XUSN', # Retail Sales: Limited Service Eating Places (NSA)
 
     #--MoM(SA)
     'MARTSMPCSM441USS', # Advance Retail Sales: Motor Vehicle and Parts Dealers
