@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261223b';
+const VERSION = '20261223c';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -1060,7 +1060,7 @@ const PAGES = {
   'kr-labor': {
     group: 'kr',
     title: '고용 및 인구',
-    desc: '국가데이터처 경제활동인구조사(자영업자·취업자는 MDIS 원자료 집계, 인구는 KOSIS), 연평균. 자영업자 = 고용원 있는 자영업자 + 고용원 없는 자영업자.',
+    desc: '국가데이터처 경제활동인구조사(MDIS 원자료 집계), 연평균. 자영업자 = 고용원 있는 자영업자 + 고용원 없는 자영업자.',
     cols: 3,
     defaultPeriod: 's2000',
     charts: [
@@ -1074,10 +1074,10 @@ const PAGES = {
         { color: '--slot-5', label: '전체(우)', exact: 'KR_SE_TOTAL', right: true },
       ] },
       { id: 'kr-se-mix', title: '자영업자의 연령별 구성', table: KOREA_A, unit: '%', digits: 1, max: 100, bar: true, stack: true, defs: krSeAges({ div: 'KR_SE_TOTAL', scale: 100 }) },
-      { id: 'kr-se-pop', title: '연령대별 인구 중 자영업자 비중', table: KOREA_A, unit: '%', digits: 1, legendWrap: true, defs: [
-        ...KR_SE_AGES.map(([exact, label, color, dash]) => ({ exact, label, color, dash, div: exact.replace('KR_SE_', 'KR_POP_'), scale: 100 })),
-        { color: '--slot-5', label: '전체', exact: 'KR_SE_TOTAL', div: 'KR_POP_TOTAL', scale: 100 },
-      ], note: '분모는 그 연령대의 15세 이상 인구 (예: 60세 이상 자영업자 ÷ 60세 이상 인구)' },
+      { id: 'kr-se-emp', title: '연령대별 취업자 중 자영업자 비중', table: KOREA_A, unit: '%', digits: 1, legendWrap: true, defs: [
+        ...KR_SE_AGES.map(([exact, label, color, dash]) => ({ exact, label, color, dash, div: exact.replace('KR_SE_', 'KR_EMP_'), scale: 100 })),
+        { color: '--slot-5', label: '전체', exact: 'KR_SE_TOTAL', div: 'KR_EMPLOYED', scale: 100 },
+      ], note: '분모는 그 연령대 취업자 (예: 60세 이상 자영업자 ÷ 60세 이상 취업자)' },
     ],
   },
   inflation: {

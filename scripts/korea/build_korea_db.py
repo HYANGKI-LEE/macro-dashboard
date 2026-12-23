@@ -18,8 +18,10 @@ DB = os.path.join(ROOT, 'data', 'korea_annual.db')
 SRC = os.path.join(os.path.dirname(ROOT), 'ecos', 'output', 'data', '연령별_자영업자.db')
 AGES = {'15~29세': 'KR_SE_15_29', '30~39세': 'KR_SE_30_39', '40~49세': 'KR_SE_40_49', '50~59세': 'KR_SE_50_59', '60세 이상': 'KR_SE_60_OVER'}
 POP = {a: c.replace('KR_SE_', 'KR_POP_') for a, c in AGES.items()} | {'전체': 'KR_POP_TOTAL'}
+EMP = {a: c.replace('KR_SE_', 'KR_EMP_') for a, c in AGES.items()}
 NAMES = {'KR_EMPLOYED': '취업자 (만 명, 연평균)', 'KR_SE_TOTAL': '자영업자 (만 명, 연평균)',
          **{c: f'자영업자 {a} (만 명, 연평균)' for a, c in AGES.items()},
+         **{c: f'취업자 {a} (만 명, 연평균)' for a, c in EMP.items()},
          **{c: f'15세 이상 인구 {a} (만 명, 연평균)' for a, c in POP.items()},
          'KR_SE_SHARE_TREND': '취업자 대비 자영업자 비중 추세 (%, 2000~14년 감소폭 연장)'}
 
@@ -34,6 +36,7 @@ def main(src):
             "SELECT substr(ym,1,4), age_group, SUM(CASE WHEN status LIKE '%자영업자' THEN thousand ELSE 0 END), SUM(thousand) FROM employed_monthly GROUP BY 1,2"):
         if y in rows:
             r = rows[y]
+            r[EMP[age]] = total / 120
             r[AGES[age]] = self_emp / 120  # 천 명 12개월 합 → 만 명 연평균
             r['KR_SE_TOTAL'] = r.get('KR_SE_TOTAL', 0) + self_emp / 120
             r['KR_EMPLOYED'] = r.get('KR_EMPLOYED', 0) + total / 120
