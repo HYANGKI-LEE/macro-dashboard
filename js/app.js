@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261223k';
+const VERSION = '20261223l';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -1086,15 +1086,15 @@ const PAGES = {
       ], note: '분모는 그 연령대 취업자 (예: 60세 이상 자영업자 ÷ 60세 이상 취업자)' },
       { id: 'kr-hh-income', heading: '자영업자·상용근로자 가구 비교', title: '가구당 처분가능소득 (평균)', table: KOREA_A, unit: '만 원', digits: 0, since: 2016, zero: true, defs: [
         { color: '--slot-1', label: '상용근로자 가구', exact: 'KR_HH_INC_EMP' },
-        { color: '--slot-2', label: '자영업자 가구', dash: 'dashed', exact: 'KR_HH_INC_SE' },
+        { color: '--slot-2', label: '자영업자 가구', exact: 'KR_HH_INC_SE' },
       ], note: '연간, 가구주 직업 기준. 자료: 가계금융복지조사' },
       { id: 'kr-hh-income-med', title: '가구당 처분가능소득 (중앙값)', table: KOREA_A, unit: '만 원', digits: 0, since: 2016, zero: true, max: 8000, defs: [
         { color: '--slot-1', label: '상용근로자 가구', exact: 'KR_HH_INC_MED_EMP' },
-        { color: '--slot-2', label: '자영업자 가구', dash: 'dashed', exact: 'KR_HH_INC_MED_SE' },
+        { color: '--slot-2', label: '자영업자 가구', exact: 'KR_HH_INC_MED_SE' },
       ], note: '연간, 소득순으로 세웠을 때 한가운데 가구의 소득' },
       { id: 'kr-hh-repay', title: '처분가능소득 대비 원리금 상환액', table: KOREA_A, unit: '%', digits: 1, since: 2016, zero: true, defs: [
         { color: '--slot-1', label: '상용근로자 가구', exact: 'KR_HH_REPAY_EMP', div: 'KR_HH_INC_EMP', scale: 100 },
-        { color: '--slot-2', label: '자영업자 가구', dash: 'dashed', exact: 'KR_HH_REPAY_SE', div: 'KR_HH_INC_SE', scale: 100 },
+        { color: '--slot-2', label: '자영업자 가구', exact: 'KR_HH_REPAY_SE', div: 'KR_HH_INC_SE', scale: 100 },
       ], note: '가구 평균 상환액 ÷ 가구 평균 소득. 빚 없는 가구 포함' },
       { id: 'oecd-se', heading: 'OECD 비교', span2: true, title: 'OECD 국가별 취업자 중 자영업자 비중', table: OECD_A, unit: '%', digits: 1, cross: 'bar', defs: oecdDefs('SE') },
       { id: 'oecd-se-gdp', title: '자영업자 비중과 명목 GDP', table: OECD_A, unit: '%', digits: 1, cross: 'scatter', xMax: 6,
