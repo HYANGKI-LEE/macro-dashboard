@@ -2,6 +2,7 @@
 
 - 연령별 자영업자: ecos 리포의 output/data/연령별_자영업자.db (MDIS 경제활동인구조사 원자료를 월별로 집계한 값.
   만드는 스크립트 = ecos/mdis_self_employed.py) → 연평균(만 명). 12개월이 다 있는 해만 넣는다.
+- 연령별 15세 이상 인구: 같은 DB의 population_annual (KOSIS DT_1DA7012S, 연간) → 만 명.
 - KR_SE_SHARE_TREND: 취업자 대비 자영업자 비중(%)이 2000~14년 연평균 감소폭대로 2014년 이후에도 줄었다고 가정한 추세선.
 - 개인별 원자료는 이용 조건상 올리지 않는다. 여기에는 연평균 집계값만 들어간다.
 
@@ -16,8 +17,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DB = os.path.join(ROOT, 'data', 'korea_annual.db')
 SRC = os.path.join(os.path.dirname(ROOT), 'ecos', 'output', 'data', '연령별_자영업자.db')
 AGES = {'15~29세': 'KR_SE_15_29', '30~39세': 'KR_SE_30_39', '40~49세': 'KR_SE_40_49', '50~59세': 'KR_SE_50_59', '60세 이상': 'KR_SE_60_OVER'}
+POP = {a: c.replace('KR_SE_', 'KR_POP_') for a, c in AGES.items()} | {'전체': 'KR_POP_TOTAL'}
 NAMES = {'KR_EMPLOYED': '취업자 (만 명, 연평균)', 'KR_SE_TOTAL': '자영업자 (만 명, 연평균)',
          **{c: f'자영업자 {a} (만 명, 연평균)' for a, c in AGES.items()},
+         **{c: f'15세 이상 인구 {a} (만 명, 연평균)' for a, c in POP.items()},
          'KR_SE_SHARE_TREND': '취업자 대비 자영업자 비중 추세 (%, 2000~14년 감소폭 연장)'}
 
 
@@ -34,6 +37,9 @@ def main(src):
             r[AGES[age]] = self_emp / 120  # 천 명 12개월 합 → 만 명 연평균
             r['KR_SE_TOTAL'] = r.get('KR_SE_TOTAL', 0) + self_emp / 120
             r['KR_EMPLOYED'] = r.get('KR_EMPLOYED', 0) + total / 120
+    for y, age, v in con.execute('SELECT CAST(year AS TEXT), age_group, thousand FROM population_annual'):
+        if y in rows:
+            rows[y][POP[age]] = v / 10
     con.close()
     share = {y: r['KR_SE_TOTAL'] / r['KR_EMPLOYED'] * 100 for y, r in rows.items()}
     step = (share['2014'] - share['2000']) / 14
@@ -46,7 +52,7 @@ def main(src):
     out = sqlite3.connect(tmp)
     cols = list(NAMES)
     out.execute(f"CREATE TABLE market(date TEXT PRIMARY KEY, {', '.join(f'{c} REAL' for c in cols)})")
-    out.executemany(f"INSERT INTO market VALUES(?{',?' * len(cols)})", [(f'{y}-01-01', *(rows[y][c] for c in cols)) for y in sorted(rows)])
+    out.executemany(f"INSERT INTO market VALUES(?{',?' * len(cols)})", [(f'{y}-01-01', *(rows[y].get(c) for c in cols)) for y in sorted(rows)])
     out.execute('CREATE TABLE series(col TEXT PRIMARY KEY, name TEXT)')
     out.executemany('INSERT INTO series VALUES(?,?)', NAMES.items())
     out.execute('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)')
