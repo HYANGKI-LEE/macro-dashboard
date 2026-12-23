@@ -9,6 +9,7 @@
 
 **자동 업데이트**: FRED·리치먼드는 GitHub Actions `.github/workflows/data-web.yml`(하루 세 번, PC 불필요, 저장소 Secret `FRED_API_KEY` 필요)이 `scripts/daily_update.py --skip-ism` 로 갱신한다. ISM(인포맥스 엑셀)은 PC 작업 스케줄러 `MacroDashboard_DailyUpdate`(평일 07:00 + 로그온 5분 뒤)가 갱신하고, 이 작업은 최근 12시간 안에 Actions 가 성공하지 못했으면 FRED·리치먼드도 대신 갱신한다(백업). 값이 바뀐 DB만 커밋·push. 로그는 `scripts/logs/daily_YYYYMMDD.log`.
 | `data/ism.db` (+ `fred_monthly.db`의 `ISM_*` 칼럼) | ISM 제조업·서비스업 PMI (인포맥스 엑셀 `data/Infomax_data.xlsx` ISM 시트, 로컬 전용) | `python scripts/excel/build_ism_db.py` (평일 07:00 자동, 인포맥스 로그인 필요) |
+| `data/korea_annual.db` | 한국 연령별 자영업자 (국가데이터처 경제활동인구조사, MDIS 원자료를 ecos 리포 `mdis_self_employed.py` 로 집계한 연평균) | `python scripts/korea/build_korea_db.py` (수동, 로컬 ecos 집계 DB 필요) |
 | `fred_monthly.db`의 `RICH_*` 칼럼 | 리치먼드 연은 제조업 서베이 (연은 홈페이지 엑셀, FRED에 없음) | `python scripts/richmond/build_richmond_db.py` |
 
 DB 구조는 모두 같다: `market`(date + 지표별 칼럼), `series`(칼럼 정보), `meta`(업데이트 시각).
@@ -21,4 +22,4 @@ FRED 스크립트는 로컬 `.env` 의 `FRED_API_KEY` 를 쓴다(git 제외).
 인포맥스(`Macro.xlsx`)는 더 이상 쓰지 않는다 (2026-11 제거). ISM만 `Infomax_data.xlsx`에서 DB로 만들어 커밋한다(엑셀은 git에 안 올림).
 
 ## 화면 구성
-`js/app.js` 의 `GROUPS`(사이드바 묶음: 미국)와 `PAGES`(페이지·차트) 설정으로 만든다.
+`js/app.js` 의 `GROUPS`(사이드바 묶음: 미국·한국)와 `PAGES`(페이지·차트) 설정으로 만든다.

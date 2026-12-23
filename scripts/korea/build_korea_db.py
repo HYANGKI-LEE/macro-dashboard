@@ -1,0 +1,61 @@
+"""한국 연간 지표 DB(data/korea_annual.db)를 만든다.
+
+- 연령별 자영업자: ecos 리포의 output/data/연령별_자영업자.db (MDIS 경제활동인구조사 원자료를 월별로 집계한 값.
+  만드는 스크립트 = ecos/mdis_self_employed.py) → 연평균(만 명). 12개월이 다 있는 해만 넣는다.
+- KR_SE_SHARE_TREND: 취업자 대비 자영업자 비중(%)이 2000~14년 연평균 감소폭대로 2014년 이후에도 줄었다고 가정한 추세선.
+- 개인별 원자료는 이용 조건상 올리지 않는다. 여기에는 연평균 집계값만 들어간다.
+
+사용: python scripts/korea/build_korea_db.py [연령별_자영업자.db 경로]
+"""
+import datetime as dt
+import os
+import sqlite3
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DB = os.path.join(ROOT, 'data', 'korea_annual.db')
+SRC = os.path.join(os.path.dirname(ROOT), 'ecos', 'output', 'data', '연령별_자영업자.db')
+AGES = {'15~29세': 'KR_SE_15_29', '30~39세': 'KR_SE_30_39', '40~49세': 'KR_SE_40_49', '50~59세': 'KR_SE_50_59', '60세 이상': 'KR_SE_60_OVER'}
+NAMES = {'KR_EMPLOYED': '취업자 (만 명, 연평균)', 'KR_SE_TOTAL': '자영업자 (만 명, 연평균)',
+         **{c: f'자영업자 {a} (만 명, 연평균)' for a, c in AGES.items()},
+         'KR_SE_SHARE_TREND': '취업자 대비 자영업자 비중 추세 (%, 2000~14년 감소폭 연장)'}
+
+
+def main(src):
+    if not os.path.exists(src):
+        raise SystemExit(f'집계 DB가 없습니다: {src}')
+    con = sqlite3.connect(src)
+    months = dict(con.execute('SELECT substr(ym,1,4), COUNT(DISTINCT ym) FROM employed_monthly GROUP BY 1'))
+    rows = {y: {} for y, n in months.items() if n == 12}
+    for y, age, self_emp, total in con.execute(
+            "SELECT substr(ym,1,4), age_group, SUM(CASE WHEN status LIKE '%자영업자' THEN thousand ELSE 0 END), SUM(thousand) FROM employed_monthly GROUP BY 1,2"):
+        if y in rows:
+            r = rows[y]
+            r[AGES[age]] = self_emp / 120  # 천 명 12개월 합 → 만 명 연평균
+            r['KR_SE_TOTAL'] = r.get('KR_SE_TOTAL', 0) + self_emp / 120
+            r['KR_EMPLOYED'] = r.get('KR_EMPLOYED', 0) + total / 120
+    con.close()
+    share = {y: r['KR_SE_TOTAL'] / r['KR_EMPLOYED'] * 100 for y, r in rows.items()}
+    step = (share['2014'] - share['2000']) / 14
+    for y, r in rows.items():
+        r['KR_SE_SHARE_TREND'] = share['2014'] + step * (int(y) - 2014) if y >= '2014' else None
+
+    tmp = DB + '.tmp'
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    out = sqlite3.connect(tmp)
+    cols = list(NAMES)
+    out.execute(f"CREATE TABLE market(date TEXT PRIMARY KEY, {', '.join(f'{c} REAL' for c in cols)})")
+    out.executemany(f"INSERT INTO market VALUES(?{',?' * len(cols)})", [(f'{y}-01-01', *(rows[y][c] for c in cols)) for y in sorted(rows)])
+    out.execute('CREATE TABLE series(col TEXT PRIMARY KEY, name TEXT)')
+    out.executemany('INSERT INTO series VALUES(?,?)', NAMES.items())
+    out.execute('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)')
+    out.execute("INSERT INTO meta VALUES('updated_at', ?)", (dt.datetime.now().isoformat(timespec='seconds'),))
+    out.commit()
+    out.close()
+    os.replace(tmp, DB)
+    print(f'{min(rows)}~{max(rows)} {len(rows)}개년 → {DB}')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1] if len(sys.argv) > 1 else SRC)

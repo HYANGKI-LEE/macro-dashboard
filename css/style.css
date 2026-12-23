@@ -59,9 +59,10 @@ body {
 .sidebar nav a.has-sub { display: flex; align-items: center; justify-content: space-between; }
 .nav-fold { padding: 0 6px; border-radius: 4px; font-size: 11px; color: var(--text-muted); cursor: pointer; }
 .nav-fold:hover { background: var(--border); color: var(--text-primary); }
-/* 사이드바 묶음 (미국) */
+/* 사이드바 묶음 (미국 / 한국). 묶음 사이는 넉넉히 띄움 */
 .nav-group { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
 .nav-group:last-child { border-bottom: 0; }
+.nav-group + .nav-group { margin-top: 32px; }
 .nav-group-title { display: flex; align-items: baseline; gap: 6px; padding: 4px 12px 8px; font-size: 13px; color: var(--text-muted); }
 .nav-group-title .code { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; }
 .nav-empty { margin: 0; padding: 6px 12px; font-size: 13px; color: var(--text-muted); }
@@ -191,6 +192,7 @@ p.note { margin: 0 0 4px; min-height: 1em; color: var(--text-muted); font-size: 
   .brand { padding: 0 0 8px; }
   .sidebar nav { display: flex; gap: 6px; overflow-x: auto; }
   .nav-group { display: flex; align-items: center; gap: 6px; padding: 0; margin: 0; border: 0; flex-shrink: 0; }
+  .nav-group + .nav-group { margin: 0 0 0 16px; }
   .nav-group-title { padding: 0 4px; }
   .sidebar nav a { margin: 0; white-space: nowrap; }
   main { padding: 16px 16px 40px; }

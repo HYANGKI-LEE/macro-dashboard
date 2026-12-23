@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261217g';
+const VERSION = '20261223a';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -8,6 +8,8 @@ const FRED_D = 'fred_daily';
 const FRED_W = 'fred_weekly';
 const FRED_M = 'fred_monthly';
 const FRED_Q = 'fred_quarterly';
+//   korea_*   : 한국 지표 (scripts/korea/build_korea_db.py) — 연령별 자영업자 등 연평균
+const KOREA_A = 'korea_annual';
 //   mfg_*     : FRED 항목별 DB (HYANGKI-LEE/fred 의 build_db.py → output/db/*.db). 복사하지 않고 public 리포에서 바로 읽음
 //               세로형(series_id, date, value)이라 LONG_DB 로 주소·테이블을 지정. 칼럼 = FRED 티커
 //               DB는 fred 리포의 data 브랜치에 있음 (평일 07:00 KST GitHub Actions가 갱신, 이력 없이 덮어씀)
@@ -807,8 +809,9 @@ const FRED_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=53&e
 // ===== 사이드바 묶음 · 페이지 · 차트 정의 =====
 // group: 사이드바 묶음. sub: 하위 탭이 있는 페이지에서 차트가 속한 탭. bar: 막대 차트. unit: 축/툴팁 단위.
 // wide: 그리드 한 줄 전체 폭으로 그림 (추이가 촘촘한 막대 차트 등).
+// max: 왼쪽 축 최댓값 고정 (예: 구성비 100). range2: 오른쪽 축 [최소, 최대] 고정. legendWrap: 범례가 길면 넘기기 대신 두 줄로.
 // heading: 이 차트 앞에 소제목 줄을 넣고 새 줄부터 시작 (예: '연체잔액비중 : 상품별').
-const GROUPS = [['us', '미국']];
+const GROUPS = [['us', '미국'], ['kr', '한국']];
 // 사이드바 순서 (Bloomberg ECST 분류 기준). 하위 페이지(parent)는 상위 바로 뒤에. 여기 없는 페이지는 그 뒤에 정의 순서대로
 // 지역 연은 제조업 서베이 현재 일반경기 (뉴욕·필라델피아·댈러스, 리치먼드 합성지수, 시카고 제조업). z-score 기준 시작 = 댈러스 시작월
 const RFED_GA = ['GACDISA066MSFRBNY', 'GACDFSA066MSFRBPHI', 'BACTSAMFRBDAL', 'RICH_SA_COMPOSITE', 'CFSBCACTIVITYMFG'];
@@ -1041,9 +1044,38 @@ const IP_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=13&eid
 const IP_MODES = [{ key: 'mom', label: 'MoM (전월비)' }, { key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'raw', label: '지수' }];
 
 const NAV_ORDER = ['growth', 'gdp', 'flow', 'inflation', 'labor', 'industry', 'production', 'business', 'ism', 'household', 'retail', 'housing',
-  'trade', 'fiscal', 'money', 'banks', 'finance', 'credit'];
+  'trade', 'fiscal', 'money', 'banks', 'finance', 'credit', 'kr-labor'];
+
+// 연령별 자영업자 (만 명). [칼럼, 이름, 색, 선 모양]
+const KR_SE_AGES = [
+  ['KR_SE_15_29', '29세 이하', '--slot-7', 'dashed'],
+  ['KR_SE_30_39', '30대', '--slot-2'],
+  ['KR_SE_40_49', '40대', '--slot-4', 'dashed'],
+  ['KR_SE_50_59', '50대', '--slot-1', 'dotted'],
+  ['KR_SE_60_OVER', '60세 이상', '--up'],
+];
+const krSeAges = (extra) => KR_SE_AGES.map(([exact, label, color, dash]) => ({ exact, label, color, dash, ...extra }));
 
 const PAGES = {
+  'kr-labor': {
+    group: 'kr',
+    title: '고용 및 인구',
+    desc: '국가데이터처 경제활동인구조사(MDIS 원자료 집계), 연평균. 자영업자 = 고용원 있는 자영업자 + 고용원 없는 자영업자.',
+    cols: 3,
+    defaultPeriod: 's2000',
+    charts: [
+      { id: 'kr-se-share', heading: '연령별 자영업자', title: '연령별 자영업자 비중 (취업자 대비)', table: KOREA_A, unit: '%', unit2: '%', digits: 1, range2: [12, 30], legendWrap: true, defs: [
+        ...krSeAges({ div: 'KR_EMPLOYED', scale: 100 }),
+        { color: '--slot-5', label: '전체(우)', exact: 'KR_SE_TOTAL', div: 'KR_EMPLOYED', scale: 100, right: true },
+        { other: true, dash: 'dashed', label: '전체 추세(우)', exact: 'KR_SE_SHARE_TREND', right: true },
+      ], note: '추세 = 2000~14년 연평균 감소폭이 2014년 이후에도 이어졌다고 가정한 선' },
+      { id: 'kr-se-count', title: '연령별 자영업자 수', table: KOREA_A, unit: '만 명', unit2: '만 명', digits: 1, range2: [450, 700], legendWrap: true, defs: [
+        ...krSeAges(),
+        { color: '--slot-5', label: '전체(우)', exact: 'KR_SE_TOTAL', right: true },
+      ] },
+      { id: 'kr-se-mix', title: '자영업자의 연령별 구성', table: KOREA_A, unit: '%', digits: 1, max: 100, bar: true, stack: true, defs: krSeAges({ div: 'KR_SE_TOTAL', scale: 100 }) },
+    ],
+  },
   inflation: {
     group: 'us',
     title: '물가',
@@ -1894,6 +1926,7 @@ function chartOption(spec, built, period) {
   const single = !!period.year;
   const freq = freqOf(spec.table);
   const quarterly = freq === 'quarterly';
+  const annual = freq === 'annual';
   // 분기 데이터를 한 해만 볼 때는 1Q~4Q 카테고리 축, 그 외에는 시간 축
   const byQuarter = quarterly && single;
   // 2년보다 짧게 볼 때만 월 라벨을 붙임. 길면 연도만 (반년 눈금에 같은 연도가 두 번 찍히지 않게)
@@ -1927,7 +1960,7 @@ function chartOption(spec, built, period) {
       ...base,
       type: 'line',
       step: spec.step || def.step ? 'end' : false,
-      showSymbol: freq !== 'daily' && data.length <= 40,
+      showSymbol: freq !== 'daily' && !annual && data.length <= 40,
       symbol: 'circle',
       symbolSize: 8,
       itemStyle: { borderColor: surface, borderWidth: 2 },
@@ -1940,13 +1973,15 @@ function chartOption(spec, built, period) {
     series[0].markLine = { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: muted, type: 'dashed', width: 1 }, data: [{ yAxis: spec.ref }] };
   }
 
-  const head = (v) => (byQuarter ? `${period.year}.${v}` : quarterly ? quarterLabel(v) : freq === 'monthly' ? ym(v) : ymd(v));
+  // 연간 막대는 첫해·마지막 해 막대가 반쯤 잘리지 않게 양옆을 반년씩 넓힌다
+  const pad = annual && spec.bar ? 183 * 864e5 : 0;
+  const head = (v) => (annual ? `${new Date(v).getUTCFullYear()}년` : byQuarter ? `${period.year}.${v}` : quarterly ? quarterLabel(v) : freq === 'monthly' ? ym(v) : ymd(v));
 
   return {
     animation: false,
     textStyle: { fontFamily: 'Pretendard, "Malgun Gothic", sans-serif', color: text },
-    grid: { left: 56, right: hasRight ? 56 : 16, top: showLegend ? 56 : 32, bottom: 32 },
-    legend: { show: showLegend, type: 'scroll', top: 0, left: 0, selected, textStyle: { color: text }, icon: 'roundRect', itemWidth: 14, itemHeight: 4 },
+    grid: { left: 56, right: hasRight ? 56 : 16, top: spec.legendWrap ? 80 : showLegend ? 56 : 32, bottom: 32 },
+    legend: { show: showLegend, type: spec.legendWrap ? 'plain' : 'scroll', top: 0, left: 0, selected, textStyle: { color: text }, icon: 'roundRect', itemWidth: 14, itemHeight: 4 },
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: spec.bar ? 'shadow' : 'line', lineStyle: { color: muted } },
@@ -1971,8 +2006,8 @@ function chartOption(spec, built, period) {
       ? { type: 'category', data: ['1Q', '2Q', '3Q', '4Q'], boundaryGap: false, axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted } }
       : {
           type: 'time',
-          min: single ? period.from : Number.isFinite(period.from) ? period.from : 'dataMin',
-          max: single ? Date.UTC(period.year, 11, 31) : 'dataMax',
+          min: single ? period.from : pad ? (r) => Math.max(r.min, period.from) - pad : Number.isFinite(period.from) ? period.from : 'dataMin',
+          max: single ? Date.UTC(period.year, 11, 31) : pad ? (r) => r.max + pad : 'dataMax',
           axisLine: { lineStyle: { color: grid } },
           axisLabel: { color: muted, formatter: single ? '{M}월' : { year: '{yyyy}', month: short ? '{M}월' : '', day: '', hour: '', minute: '', second: '', millisecond: '', none: '' } },
           splitLine: { show: false },
@@ -1981,6 +2016,7 @@ function chartOption(spec, built, period) {
       {
         type: 'value',
         scale: !spec.bar,
+        max: spec.max,
         name: spec.unit,
         nameTextStyle: { color: muted, align: 'left' },
         axisLabel: { color: muted },
@@ -1991,6 +2027,8 @@ function chartOption(spec, built, period) {
         type: 'value',
         show: hasRight,
         scale: true,
+        min: spec.range2?.[0],
+        max: spec.range2?.[1],
         name: hasRight ? spec.unit2 : '',
         nameTextStyle: { color: muted, align: 'right' },
         axisLabel: { color: muted },
@@ -2452,7 +2490,7 @@ function updatedText(page) {
       if (vals[i] !== null && (!months || done(dates[i]))) { last[freq] = Math.max(last[freq] ?? -Infinity, dates[i]); break; }
     }
   });
-  const parts = [['daily', '일별', ymd], ['weekly', '주별', ymd], ['monthly', '월별', ym], ['quarterly', '분기', quarterLabel]]
+  const parts = [['daily', '일별', ymd], ['weekly', '주별', ymd], ['monthly', '월별', ym], ['quarterly', '분기', quarterLabel], ['annual', '연간', (t) => String(new Date(t).getUTCFullYear())]]
     .filter(([f]) => last[f] !== undefined)
     .map(([f, label, fmt]) => `${label} ${fmt(last[f])}`);
   return parts.length ? `데이터 기준: ${parts.join(' · ')}` : '';
@@ -2505,8 +2543,12 @@ function customRange(container, page, onPick) {
 function setupFilters(page) {
   document.getElementById(`updated-${page}`).textContent = updatedText(page);
   if (!PAGES[page].charts.length && !PAGES[page].nipa) return;
-  const singles = yearsWithData(page).map(yearPeriod);
-  const ranges = [MAX_PERIOD, ...[...RANGE_STARTS, ...(PAGES[page].rangeStarts || [])].map(sincePeriod)];
+  // 연간 데이터만 있는 페이지는 한 해만 보면 점 하나라 연도 버튼을 빼고, 데이터 시작 전 '~이후' 버튼도 뺀다
+  const years0 = yearsWithData(page);
+  const annualOnly = tablesOf(page).every((t) => freqOf(t) === 'annual');
+  const singles = annualOnly ? [] : years0.map(yearPeriod);
+  const starts = [...RANGE_STARTS, ...(PAGES[page].rangeStarts || [])].filter((y) => !annualOnly || y >= years0[0]);
+  const ranges = [MAX_PERIOD, ...starts.map(sincePeriod)];
   // 기본 기간: defaultPeriod(예: 's2000') 가 있으면 그것, 없으면 가장 최근 연도
   state.period[page] = ranges.find((r) => r.key === PAGES[page].defaultPeriod) || singles[singles.length - 1] || MAX_PERIOD;
   const years = document.querySelector(`[data-years="${page}"]`);
