@@ -73,7 +73,9 @@ const ChartTools = (() => {
   }
 
   // 새로 그린 직후: 처음 화면 상태를 기억
-  function reset(chart) {
+  // title: 데이터에 따라 제목이 바뀌는 차트만 넘긴다
+  function reset(chart, title) {
+    if (title) states.get(chart).title = title;
     const o = chart.getOption();
     states.get(chart).home = { x: [o.xAxis[0].min, o.xAxis[0].max], xLabel: o.xAxis[0].axisLabel.formatter, xExtent: extentOf(chart, 'x') };
   }
@@ -247,7 +249,10 @@ const ChartTools = (() => {
       o.tooltip = [{ show: false }];
       // 항목 축은 이름이 빠지지 않게 줄을 바꿔 모두 표시
       o.xAxis.forEach((a) => {
-        const fit = a.type === 'category' ? { interval: 0, width: ((w - 50) / a.data.length) * 0.95, overflow: 'break' } : { hideOverlap: true };
+        // 세로로 쓴 이름(함수 formatter)은 이미 줄이 나뉘어 있어 칸 너비에 글씨 크기만 맞춘다
+        const cell = a.type === 'category' ? (w - 50) / a.data.length : 0;
+        const upright = cell && typeof a.axisLabel.formatter === 'function';
+        const fit = upright ? { interval: 0, fontSize: Math.min(font, cell * 0.95), lineHeight: Math.min(font, cell * 0.95) * 1.1 } : a.type === 'category' ? { interval: 0, width: ((w - 50) / a.data.length) * 0.95, overflow: 'break' } : { hideOverlap: true };
         a.axisLabel = { ...a.axisLabel, ...label, ...fit };
       });
       o.yAxis.forEach((a) => { a.axisLabel = { ...a.axisLabel, ...label }; a.nameTextStyle = { ...a.nameTextStyle, ...label }; a.nameGap = font * 0.7; });

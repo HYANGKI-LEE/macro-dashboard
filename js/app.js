@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261223c';
+const VERSION = '20261223d';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -10,6 +10,8 @@ const FRED_M = 'fred_monthly';
 const FRED_Q = 'fred_quarterly';
 //   korea_*   : 한국 지표 (scripts/korea/build_korea_db.py) — 연령별 자영업자 등 연평균
 const KOREA_A = 'korea_annual';
+// OECD 33개국 자영업자 비중·명목 GDP (scripts/korea/build_oecd_db.py)
+const OECD_A = 'oecd_annual';
 //   mfg_*     : FRED 항목별 DB (HYANGKI-LEE/fred 의 build_db.py → output/db/*.db). 복사하지 않고 public 리포에서 바로 읽음
 //               세로형(series_id, date, value)이라 LONG_DB 로 주소·테이블을 지정. 칼럼 = FRED 티커
 //               DB는 fred 리포의 data 브랜치에 있음 (평일 07:00 KST GitHub Actions가 갱신, 이력 없이 덮어씀)
@@ -1056,11 +1058,14 @@ const KR_SE_AGES = [
 ];
 const krSeAges = (extra) => KR_SE_AGES.map(([exact, label, color, dash]) => ({ exact, label, color, dash, ...extra }));
 
+const OECD_NAMES = { AUS: '호주', AUT: '오스트리아', BEL: '벨기에', CAN: '캐나다', CHE: '스위스', CHL: '칠레', COL: '콜롬비아', CRI: '코스타리카', CZE: '체코', DEU: '독일', DNK: '덴마크', ESP: '스페인', FIN: '핀란드', FRA: '프랑스', GRC: '그리스', HUN: '헝가리', IRL: '아일랜드', ISR: '이스라엘', ITA: '이탈리아', JPN: '일본', KOR: '한국', LTU: '리투아니아', LUX: '룩셈부르크', LVA: '라트비아', MEX: '멕시코', NLD: '네덜란드', NZL: '뉴질랜드', POL: '폴란드', PRT: '포르투갈', SVN: '슬로베니아', SWE: '스웨덴', TUR: '튀르키예', USA: '미국' };
+const oecdDefs = (kind) => Object.entries(OECD_NAMES).map(([c, label]) => ({ exact: `OECD_${kind}_${c}`, label, country: c }));
+
 const PAGES = {
   'kr-labor': {
     group: 'kr',
     title: '고용 및 인구',
-    desc: '국가데이터처 경제활동인구조사(MDIS 원자료 집계), 연평균. 자영업자 = 고용원 있는 자영업자 + 고용원 없는 자영업자.',
+    desc: '국가데이터처 경제활동인구조사(MDIS 원자료 집계), 연평균. 자영업자 = 고용원 있는 자영업자 + 고용원 없는 자영업자. OECD 비교는 OECD 자료로, 무급가족종사자도 자영업자에 포함.',
     cols: 3,
     defaultPeriod: 's2000',
     charts: [
@@ -1078,6 +1083,9 @@ const PAGES = {
         ...KR_SE_AGES.map(([exact, label, color, dash]) => ({ exact, label, color, dash, div: exact.replace('KR_SE_', 'KR_EMP_'), scale: 100 })),
         { color: '--slot-5', label: '전체', exact: 'KR_SE_TOTAL', div: 'KR_EMPLOYED', scale: 100 },
       ], note: '분모는 그 연령대 취업자 (예: 60세 이상 자영업자 ÷ 60세 이상 취업자)' },
+      { id: 'oecd-se', heading: 'OECD 비교', span2: true, title: 'OECD 국가별 취업자 중 자영업자 비중', table: OECD_A, unit: '%', digits: 1, cross: 'bar', defs: oecdDefs('SE') },
+      { id: 'oecd-se-gdp', title: '자영업자 비중과 명목 GDP', table: OECD_A, unit: '%', digits: 1, cross: 'scatter', xMax: 6,
+        labels: { COL: '', MEX: '', GRC: 'up', TUR: 'left', KOR: 'up', ITA: 'down', FRA: '', JPN: '', DEU: '', CAN: '' }, defs: [...oecdDefs('SE'), ...oecdDefs('GDP')] },
     ],
   },
   inflation: {
@@ -2071,6 +2079,84 @@ function compareOption(spec) {
   };
 }
 
+// cross 차트: 나라별 최신 값 한 시점 비교 (막대 / GDP 산점도). 기간 버튼과 무관.
+// 기준 연도 = 25개국 이상 값이 있는 마지막 해. 그 해 값이 없는 나라는 2년 전까지의 마지막 값을 쓰고 * 로 표시한다.
+function crossData(spec) {
+  const data = state.data[tableOf(spec, {})];
+  const by = {};
+  spec.defs.forEach((def) => {
+    const v = valuesOf(data, def);
+    if (!v) return;
+    const row = (by[def.country] ||= { code: def.country, name: def.label });
+    row[def.exact.split('_')[1]] = new Map(v.dates.map((t, i) => [new Date(t).getUTCFullYear(), v.vals[i]]));
+  });
+  const rows = Object.values(by).filter((r) => r.SE);
+  const years = [...new Set(rows.flatMap((r) => [...r.SE.keys()]))].sort((a, b) => b - a);
+  const has = (m, y) => m?.get(y) !== null && m?.get(y) !== undefined;
+  const year = years.find((y) => rows.filter((r) => has(r.SE, y)).length >= 25);
+  if (!year) return null;
+  const pick = (m) => { const y = [year, year - 1, year - 2].find((n) => has(m, n)); return y ? { y, v: m.get(y) } : null; };
+  return { year, list: rows.map((r) => ({ code: r.code, name: r.name, se: pick(r.SE), gdp: pick(r.GDP) })).filter((r) => r.se).sort((a, b) => b.se.v - a.se.v) };
+}
+
+function crossOption(spec) {
+  const d = crossData(spec);
+  if (!d) return null;
+  const { year, list } = d;
+  const [muted, grid, ink, blue, red] = ['--text-muted', '--grid', '--text-primary', '--slot-1', '--s-ca'].map(css);
+  const kr = (r) => r.code === 'KOR';
+  const pct = (v) => `${v.toFixed(1)}%`;
+  const line = { color: muted, type: 'dashed', width: 1 };
+  const common = {
+    animation: false,
+    textStyle: { fontFamily: 'Pretendard, "Malgun Gothic", sans-serif', color: ink },
+    grid: { left: 40, right: 16, top: 56, bottom: 8, containLabel: true },
+    yAxis: { type: 'value', name: spec.unit, nameTextStyle: { color: muted, align: 'left' }, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: muted }, splitLine: { lineStyle: { color: grid } } },
+  };
+  const tip = { backgroundColor: css('--surface-1'), borderColor: grid, confine: true };
+  const late = list.filter((r) => r.se.y !== year).map((r) => `${r.name} ${r.se.y}년`);
+  if (spec.cross === 'bar') {
+    const avg = list.reduce((s, r) => s + r.se.v, 0) / list.length;
+    return {
+      title: `${spec.title} (${year}년)`,
+      note: `빨강 = 한국 (${list.length}개국 중 ${list.findIndex(kr) + 1}위). 무급가족종사자를 포함한 OECD 기준이라 위 차트보다 높음${late.length ? `. * = ${late.join(', ')}` : ''}`,
+      option: {
+        ...common,
+        grid: { ...common.grid, left: 8 },
+        tooltip: { ...tip, trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: ([p]) => { const r = list[p.dataIndex]; return `${r.name} (${r.se.y}년)<br><b>${pct(r.se.v)}</b> · ${p.dataIndex + 1}위`; } },
+        xAxis: { type: 'category', data: list.map((r) => r.name + (r.se.y === year ? '' : '*')), axisTick: { show: false }, axisLine: { lineStyle: { color: grid } },
+          axisLabel: { color: muted, interval: 0, fontSize: 11, lineHeight: 12, formatter: (n) => [...n].join('\n') } },
+        series: [{
+          name: '자영업자 비중', type: 'bar', barMaxWidth: 16, data: list.map((r) => r.se.v), itemStyle: { color: (p) => (kr(list[p.dataIndex]) ? red : blue) },
+          label: { show: true, position: 'top', color: red, fontWeight: 'bold', fontSize: 12, formatter: (p) => (kr(list[p.dataIndex]) ? p.value.toFixed(1) : '') },
+          markLine: { silent: true, symbol: 'none', lineStyle: line, label: { position: 'insideEndTop', color: ink, formatter: `${list.length}개국 평균 ${pct(avg)}` }, data: [{ yAxis: avg }] },
+        }],
+      },
+    };
+  }
+  const pts = list.filter((r) => r.gdp);
+  const out = pts.filter((r) => r.gdp.v > spec.xMax);
+  const inside = pts.filter((r) => r.gdp.v <= spec.xMax);
+  const me = inside.find(kr);
+  return {
+    title: `${spec.title} (${year}년)`,
+    note: `가로축 = 명목 GDP(조 달러), 점선 = 한국${out.length ? `. 범위 밖: ${out.map((r) => `${r.name} ${r.gdp.v.toFixed(1)}조 달러·${pct(r.se.v)}`).join(', ')}` : ''}`,
+    option: {
+      ...common,
+      tooltip: { ...tip, trigger: 'item', formatter: (p) => { const r = inside[p.dataIndex]; return `${r.name}<br>자영업자 비중 <b>${pct(r.se.v)}</b> (${r.se.y}년)<br>명목 GDP <b>${r.gdp.v.toFixed(2)}조 달러</b> (${r.gdp.y}년)`; } },
+      xAxis: { type: 'value', min: 0, max: spec.xMax, axisLine: { onZero: false, lineStyle: { color: grid } }, axisLabel: { color: muted, formatter: (v) => (v ? `${v}조` : '0') }, splitLine: { show: false } },
+      series: [{
+        name: '자영업자 비중', type: 'scatter', data: inside.map((r) => [r.gdp.v, r.se.v]),
+        symbolSize: (_, p) => (kr(inside[p.dataIndex]) ? 12 : 7), itemStyle: { color: (p) => (kr(inside[p.dataIndex]) ? red : blue) },
+        label: { show: true, position: 'right', color: ink, fontSize: 11, formatter: (p) => { const r = inside[p.dataIndex]; return r.code in spec.labels ? r.name : ''; } },
+        // 이름이 한국 점선과 겹치지 않게 옮긴다
+        labelLayout: (p) => ({ left: { dx: -(p.labelRect.width + p.rect.width + 10), dy: p.labelRect.height * 0.7 }, up: { dy: -p.labelRect.height * 0.8 }, down: { dy: p.labelRect.height * 0.7 } }[spec.labels[inside[p.dataIndex].code]] || {}),
+        markLine: { silent: true, symbol: 'none', lineStyle: line, label: { show: false }, data: me ? [{ xAxis: me.gdp.v }, { yAxis: me.se.v }] : [] },
+      }],
+    },
+  };
+}
+
 // 차트 만들기 (처음 한 번): 범례 선택 기억 + 도구모음(js/chart-tools.js)
 function mountChart(spec) {
   if (charts[spec.id]) return;
@@ -2093,6 +2179,17 @@ function drawChart(spec) {
       ChartTools.reset(charts[spec.id]);
     }
     document.getElementById(`note-${spec.id}`).textContent = option ? (spec.note || '') : '데이터 없음';
+    return;
+  }
+  if (spec.cross) {
+    const made = crossOption(spec);
+    const el = document.getElementById(spec.id);
+    if (made) {
+      charts[spec.id].setOption(made.option, { notMerge: true });
+      ChartTools.reset(charts[spec.id], made.title);
+      el.parentElement.querySelector('h2').textContent = made.title; // 제목의 연도는 데이터에서
+    }
+    document.getElementById(`note-${spec.id}`).textContent = made ? made.note : '데이터 없음';
     return;
   }
   const built = buildSeries(spec, period);
@@ -2300,7 +2397,7 @@ function buildPages() {
   const src = (c) => (c.src ? `<p class="note src"><a href="${c.src}" target="_blank" rel="noopener">${c.src.includes('federalreserve.gov') ? '연준' : c.src.includes('bls.gov') ? 'BLS' : 'FRED'} 원표 보기 ↗</a></p>` : '');
   for (const [id, cfg] of Object.entries(PAGES)) {
     const cell = (c) => `
-      <div${c.wide ? ' class="wide"' : ''}>
+      <div${c.wide ? ' class="wide"' : c.span2 ? ' class="span2"' : ''}>
         <h2>${c.title}</h2>
         <p class="note" id="note-${c.id}"></p>
         ${src(c)}
