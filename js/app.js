@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261223i';
+const VERSION = '20261223k';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -812,7 +812,7 @@ const FRED_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=53&e
 // group: 사이드바 묶음. sub: 하위 탭이 있는 페이지에서 차트가 속한 탭. bar: 막대 차트. unit: 축/툴팁 단위.
 // wide: 그리드 한 줄 전체 폭으로 그림 (추이가 촘촘한 막대 차트 등).
 // since: 자료가 시작하는 해. 기간이 더 앞이면 빈 공간 없이 첫 자료부터. zero: 왼쪽 축을 0부터.
-// max: 왼쪽 축 최댓값 고정 (예: 구성비 100). range2: 오른쪽 축 [최소, 최대] 고정. legendWrap: 범례가 길면 넘기기 대신 두 줄로. legendLine: 범례에 선 모양(점선 등)을 그대로.
+// max: 왼쪽 축 최댓값 고정 (예: 구성비 100). range2: 오른쪽 축 [최소, 최대] 고정. legendWrap: 범례가 길면 넘기기 대신 두 줄로.
 // heading: 이 차트 앞에 소제목 줄을 넣고 새 줄부터 시작 (예: '연체잔액비중 : 상품별').
 const GROUPS = [['us', '미국'], ['kr', '한국']];
 // 사이드바 순서 (Bloomberg ECST 분류 기준). 하위 페이지(parent)는 상위 바로 뒤에. 여기 없는 페이지는 그 뒤에 정의 순서대로
@@ -1084,12 +1084,14 @@ const PAGES = {
         ...KR_SE_AGES.map(([exact, label, color, dash]) => ({ exact, label, color, dash, div: exact.replace('KR_SE_', 'KR_EMP_'), scale: 100 })),
         { color: '--slot-5', label: '전체', exact: 'KR_SE_TOTAL', div: 'KR_EMPLOYED', scale: 100 },
       ], note: '분모는 그 연령대 취업자 (예: 60세 이상 자영업자 ÷ 60세 이상 취업자)' },
-      { id: 'kr-hh-income', heading: '자영업자·상용근로자 가구 비교', title: '가구당 연간 처분가능소득', table: KOREA_A, unit: '만 원', digits: 0, since: 2016, zero: true, defs: [
-        { color: '--slot-1', label: '상용근로자 평균', exact: 'KR_HH_INC_EMP' },
-        { color: '--slot-2', label: '자영업자 평균', dash: 'dashed', exact: 'KR_HH_INC_SE' },
-        { color: '--slot-1', label: '상용근로자 중앙값', dash: 'dotted', exact: 'KR_HH_INC_MED_EMP' },
-        { color: '--slot-2', label: '자영업자 중앙값', dash: 'dotted', exact: 'KR_HH_INC_MED_SE' },
-      ], legendWrap: true, legendLine: true, note: '가구주 직업 기준, 전 가구. 자료: 가계금융복지조사' },
+      { id: 'kr-hh-income', heading: '자영업자·상용근로자 가구 비교', title: '가구당 처분가능소득 (평균)', table: KOREA_A, unit: '만 원', digits: 0, since: 2016, zero: true, defs: [
+        { color: '--slot-1', label: '상용근로자 가구', exact: 'KR_HH_INC_EMP' },
+        { color: '--slot-2', label: '자영업자 가구', dash: 'dashed', exact: 'KR_HH_INC_SE' },
+      ], note: '연간, 가구주 직업 기준. 자료: 가계금융복지조사' },
+      { id: 'kr-hh-income-med', title: '가구당 처분가능소득 (중앙값)', table: KOREA_A, unit: '만 원', digits: 0, since: 2016, zero: true, max: 8000, defs: [
+        { color: '--slot-1', label: '상용근로자 가구', exact: 'KR_HH_INC_MED_EMP' },
+        { color: '--slot-2', label: '자영업자 가구', dash: 'dashed', exact: 'KR_HH_INC_MED_SE' },
+      ], note: '연간, 소득순으로 세웠을 때 한가운데 가구의 소득' },
       { id: 'kr-hh-repay', title: '처분가능소득 대비 원리금 상환액', table: KOREA_A, unit: '%', digits: 1, since: 2016, zero: true, defs: [
         { color: '--slot-1', label: '상용근로자 가구', exact: 'KR_HH_REPAY_EMP', div: 'KR_HH_INC_EMP', scale: 100 },
         { color: '--slot-2', label: '자영업자 가구', dash: 'dashed', exact: 'KR_HH_REPAY_SE', div: 'KR_HH_INC_SE', scale: 100 },
@@ -2004,8 +2006,7 @@ function chartOption(spec, built, period) {
     animation: false,
     textStyle: { fontFamily: 'Pretendard, "Malgun Gothic", sans-serif', color: text },
     grid: { left: 56, right: hasRight ? 56 : 16, top: spec.legendWrap ? 80 : showLegend ? 56 : 32, bottom: 32 },
-    legend: { show: showLegend, type: spec.legendWrap ? 'plain' : 'scroll', top: 0, left: 0, selected, textStyle: { color: text },
-      ...(spec.legendLine ? { itemWidth: 22, itemHeight: 1, itemStyle: { borderWidth: 0 } } : { icon: 'roundRect', itemWidth: 14, itemHeight: 4 }) },
+    legend: { show: showLegend, type: spec.legendWrap ? 'plain' : 'scroll', top: 0, left: 0, selected, textStyle: { color: text }, icon: 'roundRect', itemWidth: 14, itemHeight: 4 },
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: spec.bar ? 'shadow' : 'line', lineStyle: { color: muted } },
