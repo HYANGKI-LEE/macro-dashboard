@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261223l';
+const VERSION = '20261223o';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -12,6 +12,8 @@ const FRED_Q = 'fred_quarterly';
 const KOREA_A = 'korea_annual';
 // OECD 33개국 자영업자 비중·명목 GDP (scripts/korea/build_oecd_db.py)
 const OECD_A = 'oecd_annual';
+// 업종별 상용·비임금근로자, 매년 상반기 값 (scripts/korea/build_industry_db.py)
+const KORIND_A = 'korind_annual';
 //   mfg_*     : FRED 항목별 DB (HYANGKI-LEE/fred 의 build_db.py → output/db/*.db). 복사하지 않고 public 리포에서 바로 읽음
 //               세로형(series_id, date, value)이라 LONG_DB 로 주소·테이블을 지정. 칼럼 = FRED 티커
 //               DB는 fred 리포의 data 브랜치에 있음 (평일 07:00 KST GitHub Actions가 갱신, 이력 없이 덮어씀)
@@ -1059,6 +1061,12 @@ const KR_SE_AGES = [
 ];
 const krSeAges = (extra) => KR_SE_AGES.map(([exact, label, color, dash]) => ({ exact, label, color, dash, ...extra }));
 
+// 업종별 근로자. [칼럼 끝, 이름(줄바꿈은 비교 차트용)]. 앞의 7개 = 상용근로자가 많은 업종
+const KR_IND = [['MFG', '제조업'], ['HEALTH', '보건·\n복지'], ['TRADE', '도소매'], ['EDU', '교육'], ['PROF', '전문·\n과학'], ['PUBLIC', '공공\n행정'], ['ICT', '정보\n통신'],
+  ['CONST', '건설업'], ['SUPPORT', '사업\n지원'], ['TRANS', '운수·\n창고'], ['FOOD', '숙박·\n음식점'], ['FIN', '금융·\n보험'], ['PERSONAL', '개인\n서비스'], ['AGRI', '농림\n어업']];
+const KR_IND_COLORS = ['--slot-1', '--slot-2', '--slot-3', '--slot-4', '--slot-5', '--slot-6', '--slot-7'];
+const krInd = (g) => KR_IND.map(([c, label]) => ({ exact: `IND_${g}_${c}`, div: `IND_${g}_TOTAL`, scale: 100, label, half: true }));
+
 const OECD_NAMES = { AUS: '호주', AUT: '오스트리아', BEL: '벨기에', CAN: '캐나다', CHE: '스위스', CHL: '칠레', COL: '콜롬비아', CRI: '코스타리카', CZE: '체코', DEU: '독일', DNK: '덴마크', ESP: '스페인', FIN: '핀란드', FRA: '프랑스', GRC: '그리스', HUN: '헝가리', IRL: '아일랜드', ISR: '이스라엘', ITA: '이탈리아', JPN: '일본', KOR: '한국', LTU: '리투아니아', LUX: '룩셈부르크', LVA: '라트비아', MEX: '멕시코', NLD: '네덜란드', NZL: '뉴질랜드', POL: '폴란드', PRT: '포르투갈', SVN: '슬로베니아', SWE: '스웨덴', TUR: '튀르키예', USA: '미국' };
 const oecdDefs = (kind) => Object.entries(OECD_NAMES).map(([c, label]) => ({ exact: `OECD_${kind}_${c}`, label, country: c }));
 
@@ -1066,7 +1074,7 @@ const PAGES = {
   'kr-labor': {
     group: 'kr',
     title: '고용 및 인구',
-    desc: '국가데이터처 경제활동인구조사(MDIS 원자료 집계), 연평균. 자영업자 = 고용원 있는 자영업자 + 고용원 없는 자영업자. OECD 비교는 OECD 자료로, 무급가족종사자도 자영업자에 포함. 가구 소득·상환액은 가계금융복지조사(평균은 ECOS와 국가데이터처 통계표, 중앙값은 KOSIS).',
+    desc: '국가데이터처 경제활동인구조사(MDIS 원자료 집계), 연평균. 자영업자 = 고용원 있는 자영업자 + 고용원 없는 자영업자. OECD 비교는 OECD 자료로, 무급가족종사자도 자영업자에 포함. 가구 소득·상환액은 가계금융복지조사(평균은 ECOS와 국가데이터처 통계표, 중앙값은 KOSIS). 업종별 근로자는 지역별고용조사(KOSIS).',
     cols: 3,
     defaultPeriod: 's2000',
     charts: [
@@ -1096,6 +1104,11 @@ const PAGES = {
         { color: '--slot-1', label: '상용근로자 가구', exact: 'KR_HH_REPAY_EMP', div: 'KR_HH_INC_EMP', scale: 100 },
         { color: '--slot-2', label: '자영업자 가구', exact: 'KR_HH_REPAY_SE', div: 'KR_HH_INC_SE', scale: 100 },
       ], note: '가구 평균 상환액 ÷ 가구 평균 소득. 빚 없는 가구 포함' },
+      { id: 'kr-ind-mix', heading: '업종별 근로자', title: '상용근로자의 업종별 구성', table: KORIND_A, unit: '%', digits: 1, max: 100, bar: true, stack: true, legendWrap: true, since: 2013, defs: [
+        ...krInd('EMP').slice(0, 7).map((d, i) => ({ ...d, label: d.label.replace('\n', ''), color: KR_IND_COLORS[i] })),
+        { other: true, label: '기타', exact: 'IND_EMP_REST', div: 'IND_EMP_TOTAL', scale: 100, half: true },
+      ], note: '매년 상반기(4월) 기준. 자료: 지역별고용조사' },
+      { id: 'kr-ind-compare', span2: true, title: '업종별 비중: 상용근로자와 비임금근로자', table: KORIND_A, unit: '%', digits: 1, cross: 'industry', defs: [...krInd('EMP'), ...krInd('NW')] },
       { id: 'oecd-se', heading: 'OECD 비교', span2: true, title: 'OECD 국가별 취업자 중 자영업자 비중', table: OECD_A, unit: '%', digits: 1, cross: 'bar', defs: oecdDefs('SE') },
       { id: 'oecd-se-gdp', title: '자영업자 비중과 명목 GDP', table: OECD_A, unit: '%', digits: 1, cross: 'scatter', xMax: 6,
         labels: { COL: '', MEX: '', GRC: 'up', TUR: 'left', KOR: 'up', ITA: 'down', FRA: '', JPN: '', DEU: '', CAN: '' }, defs: [...oecdDefs('SE'), ...oecdDefs('GDP')] },
@@ -2112,7 +2125,39 @@ function crossData(spec) {
   return { year, list: rows.map((r) => ({ code: r.code, name: r.name, se: pick(r.SE), gdp: pick(r.GDP) })).filter((r) => r.se).sort((a, b) => b.se.v - a.se.v) };
 }
 
+// 업종별 비중 비교: 마지막 해의 상용근로자와 비임금근로자를 나란히. 목록에 없는 작은 업종은 '기타'
+function industryOption(spec) {
+  const vs = spec.defs.map((def) => valuesOf(state.data[spec.table], def));
+  if (vs.some((v) => !v)) return null;
+  const n = spec.defs.length / 2;
+  const last = vs[0].dates.length - 1;
+  const year = new Date(vs[0].dates[last]).getUTCFullYear();
+  const at = vs.map((v) => v.vals[last]);
+  const rows = spec.defs.slice(0, n).map((def, i) => ({ name: def.label, emp: at[i], nw: at[n + i] })).sort((a, b) => b.emp - a.emp);
+  const narrow = document.getElementById(spec.id).clientWidth < 520; // 휴대폰에서는 이름을 세로로
+  const rest = (k) => 100 - rows.reduce((s, r) => s + r[k], 0);
+  rows.push({ name: '기타', emp: rest('emp'), nw: rest('nw') });
+  const [muted, grid, ink] = ['--text-muted', '--grid', '--text-primary'].map(css);
+  const bar = (name, k, color) => ({ name, type: 'bar', barMaxWidth: 16, barGap: '10%', color: css(color), data: rows.map((r) => r[k]), emphasis: { focus: 'series' } });
+  return {
+    title: `${spec.title} (${year}년)`,
+    note: `상반기(4월) 기준, 각 집단 전체 = 100%. 비임금근로자 = 자영업자 + 무급가족종사자`,
+    option: {
+      animation: false,
+      textStyle: { fontFamily: 'Pretendard, "Malgun Gothic", sans-serif', color: ink },
+      grid: { left: 8, right: 16, top: 56, bottom: 8, containLabel: true },
+      legend: { top: 0, left: 0, textStyle: { color: ink }, icon: 'roundRect', itemWidth: 14, itemHeight: 4 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: css('--surface-1'), borderColor: grid, confine: true,
+        formatter: (ps) => `${ps[0].name.replace('\n', '')}<br>${ps.map((p) => `${p.marker}${p.seriesName} <b>${p.value.toFixed(1)}%</b>`).join('<br>')}` },
+      xAxis: { type: 'category', data: rows.map((r) => r.name), axisTick: { show: false }, axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted, interval: 0, fontSize: 11, lineHeight: 13, formatter: (n) => (narrow ? [...n.replace(/[·\n]/g, '')].join('\n') : n) } },
+      yAxis: { type: 'value', name: spec.unit, nameTextStyle: { color: muted, align: 'left' }, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: muted }, splitLine: { lineStyle: { color: grid } } },
+      series: [bar('상용근로자', 'emp', '--slot-1'), bar('비임금근로자', 'nw', '--slot-2')],
+    },
+  };
+}
+
 function crossOption(spec) {
+  if (spec.cross === 'industry') return industryOption(spec);
   const d = crossData(spec);
   if (!d) return null;
   const { year, list } = d;
@@ -2596,7 +2641,7 @@ function yearsWithData(page) {
 function updatedText(page) {
   const last = {};
   eachSeries(page, ({ dates, vals }, freq, def) => {
-    if (def.shiftYears) return; // 앞으로 옮긴 선행 지표는 기준일에서 뺀다
+    if (def.shiftYears || def.half) return; // 상반기 값만 있는 연간 자료(half)와 앞으로 옮긴 선행 지표는 기준일에서 뺀다
     // 일별 값을 월·분기로 묶으면 아직 끝나지 않은 달·분기가 들어올 수 있어 기준일에서 뺀다
     const months = { monthly: 1, quarterly: 3 }[freq];
     const done = (t) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1) <= Date.now(); };
