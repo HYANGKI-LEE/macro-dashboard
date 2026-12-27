@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261223o';
+const VERSION = '20261228a';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -805,6 +805,19 @@ const CPI_SPECIAL = CPI_ROWS([
   ['CUSR0000SAS4', '교통 서비스', 1, 'Transportation services'],
   ['CUSR0000SERAC', '영상·음향 상품', 0, 'Video and audio products'],
 ]);
+// PCE 물가 (FRED release 54, eid 3208 = BEA Table 2.8.4). 6번째 줄부터는 위와 겹치는 추가 집계(Addenda)
+const PCE_PRICE = CPI_ROWS([
+  ['PCEPI', '전체 (헤드라인 PCE)', 0, 'Personal consumption expenditures (PCE)'],
+  ['DGDSRG3M086SBEA', '상품', 1, 'Goods'],
+  ['DDURRG3M086SBEA', '내구재', 2, 'Durable goods'],
+  ['DNDGRG3M086SBEA', '비내구재', 2, 'Nondurable goods'],
+  ['DSERRG3M086SBEA', '서비스', 1, 'Services'],
+  ['PCEPILFE', '근원 PCE (식품·에너지 제외)', 0, 'PCE excluding food and energy'],
+  ['DFXARG3M086SBEA', '식품', 0, 'Food'],
+  ['DNRGRG3M086SBEA', '에너지 상품·서비스', 0, 'Energy goods and services'],
+  ['DPCMRG3M086SBEA', '시장가격 기반 PCE', 0, 'Market-based PCE'],
+  ['DPCXRG3M086SBEA', '시장가격 기반 근원 PCE', 0, 'Market-based PCE excluding food and energy'],
+]);
 // 월간 표(CPI 등)용: modes 에 배열을 주면 그 버튼을 씀 (첫 번째가 기본)
 const CPI_MODES = [{ key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'mom', label: 'MoM (전월비)' }, { key: 'raw', label: '지수' }];
 const CPI_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=10&eid=${eid}`;
@@ -1118,7 +1131,7 @@ const PAGES = {
     group: 'us',
     title: '물가',
     desc: 'FRED 기준. 물가지표는 지수의 전년동월비(%)로 계산.',
-    subtabs: [['main', 'Main'], ['cpi', 'CPI']],
+    subtabs: [['main', 'Main'], ['cpi', 'CPI'], ['pce', 'PCE']],
     cols: 3,
     defaultPeriod: 's2020',
     nipa: [
@@ -1131,6 +1144,8 @@ const PAGES = {
         { key: 'item', label: '품목별 (지출 항목)', rows: CPI_ITEM, unit: '지수, 1982-84=100' },
         { key: 'special', label: '특수 집계', rows: CPI_SPECIAL, unit: '지수, 1982-84=100' },
       ], note: 'BLS CPI-U 지출 항목별 계절조정 지수(FRED). ▸ 줄을 누르면 세부 품목이 펼쳐져요.' },
+      { sub: 'pce', id: 'pce-table', title: 'PCE 물가 (계절조정)', unit: '지수, 2017=100', digits: 1, modes: CPI_MODES, rows: PCE_PRICE, highlight: [1, 6], sep: [6], memoFrom: 7, src: 'https://fred.stlouisfed.org/release/tables?rid=54&eid=3208',
+        note: 'BEA 개인소득·지출 발표의 PCE 물가지수(FRED). 구분선 아래는 같은 품목을 다르게 묶은 집계예요. \'시장가격 기반\'은 은행 무료 서비스처럼 실제 가격이 없어 BEA가 추정하는 항목을 뺀 물가예요.' },
     ],
     charts: [
       { sub: 'main', id: 'chart-price', title: '기준금리 · CPI · 근원 CPI · PCE · Core PCE', table: FRED_M, unit: '%', wide: true, defs: [
@@ -1155,6 +1170,21 @@ const PAGES = {
         { other: true, hidden: true, dash: 'dashed', label: '에너지', exact: 'CPIENGSL', transform: 'yoy' },
         { other: true, hidden: true, dash: 'dotted', label: '식품', exact: 'CPIUFDSL', transform: 'yoy' },
       ], note: '근원 상품 = 식품·에너지 제외 상품, 주거비 = Shelter. 에너지·식품은 범례를 누르면 보여요' },
+      { sub: 'pce', id: 'pce-yoy', title: 'PCE · 근원 PCE (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: 'PCE', exact: 'PCEPI', transform: 'yoy' },
+        { color: '--slot-2', label: '근원 PCE', exact: 'PCEPILFE', transform: 'yoy' },
+      ] },
+      { sub: 'pce', id: 'pce-mom', title: 'PCE · 근원 PCE (MoM)', table: FRED_M, unit: '%', digits: 1, bar: true, defs: [
+        { color: '--slot-1', label: 'PCE', exact: 'PCEPI', transform: 'mom' },
+        { color: '--slot-2', label: '근원 PCE', exact: 'PCEPILFE', transform: 'mom' },
+      ], note: '계절조정 지수의 전월비' },
+      { sub: 'pce', id: 'pce-type', title: '내구재 · 비내구재 · 서비스 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '내구재', exact: 'DDURRG3M086SBEA', transform: 'yoy' },
+        { color: '--slot-2', label: '비내구재', exact: 'DNDGRG3M086SBEA', transform: 'yoy' },
+        { color: '--slot-3', label: '서비스', exact: 'DSERRG3M086SBEA', transform: 'yoy' },
+        { other: true, hidden: true, dash: 'dashed', label: '에너지', exact: 'DNRGRG3M086SBEA', transform: 'yoy' },
+        { other: true, hidden: true, dash: 'dotted', label: '식품', exact: 'DFXARG3M086SBEA', transform: 'yoy' },
+      ], note: '에너지·식품은 범례를 누르면 보여요' },
     ],
   },
   labor: {

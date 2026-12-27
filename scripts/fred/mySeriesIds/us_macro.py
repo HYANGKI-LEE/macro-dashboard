@@ -461,6 +461,16 @@ ids_M = [
     'PCE',  # Personal Consumption Expenditures
     'PCEC96', # Real Personal Consumption Expenditures
 
+    # PCE 물가지수 발표표 (FRED release 54, eid 3208, Table 2.8.4): 월간 계절조정
+    'DGDSRG3M086SBEA', # Goods (PCE price index, SA)
+    'DDURRG3M086SBEA', # Durable goods (PCE price index, SA)
+    'DNDGRG3M086SBEA', # Nondurable goods (PCE price index, SA)
+    'DSERRG3M086SBEA', # Services (PCE price index, SA)
+    'DFXARG3M086SBEA', # Food (PCE price index, SA)
+    'DNRGRG3M086SBEA', # Energy goods and services (PCE price index, SA)
+    'DPCMRG3M086SBEA', # Market-based PCE (PCE price index, SA)
+    'DPCXRG3M086SBEA', # Market-based PCE excluding food and energy (PCE price index, SA)
+
     'CPIAUCSL', # Consumer Price Index for All Urban Consumers: All Items in U.S. City Average (SA)
     'CPIAUCNS', # Consumer Price Index for All Urban Consumers: All Items in U.S. City Average (NSA)
     'CPILFENS', # Consumer Price Index for All Urban Consumers: All Items Less Food and Energy in U.S. City Average (NSA)
