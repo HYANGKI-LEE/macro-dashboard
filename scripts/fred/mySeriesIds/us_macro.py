@@ -470,6 +470,7 @@ ids_M = [
     'DNRGRG3M086SBEA', # Energy goods and services (PCE price index, SA)
     'DPCMRG3M086SBEA', # Market-based PCE (PCE price index, SA)
     'DPCXRG3M086SBEA', # Market-based PCE excluding food and energy (PCE price index, SA)
+    'IA001260M', # Services excluding energy and housing (PCE price index, SA) - 슈퍼코어, 발표표에는 없음
 
     'CPIAUCSL', # Consumer Price Index for All Urban Consumers: All Items in U.S. City Average (SA)
     'CPIAUCNS', # Consumer Price Index for All Urban Consumers: All Items in U.S. City Average (NSA)

@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261228a';
+const VERSION = '20261228b';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -813,6 +813,7 @@ const PCE_PRICE = CPI_ROWS([
   ['DNDGRG3M086SBEA', '비내구재', 2, 'Nondurable goods'],
   ['DSERRG3M086SBEA', '서비스', 1, 'Services'],
   ['PCEPILFE', '근원 PCE (식품·에너지 제외)', 0, 'PCE excluding food and energy'],
+  ['IA001260M', '슈퍼코어 PCE (에너지·주거 제외 서비스)', 0, 'PCE services excluding energy and housing'],
   ['DFXARG3M086SBEA', '식품', 0, 'Food'],
   ['DNRGRG3M086SBEA', '에너지 상품·서비스', 0, 'Energy goods and services'],
   ['DPCMRG3M086SBEA', '시장가격 기반 PCE', 0, 'Market-based PCE'],
@@ -1145,7 +1146,7 @@ const PAGES = {
         { key: 'special', label: '특수 집계', rows: CPI_SPECIAL, unit: '지수, 1982-84=100' },
       ], note: 'BLS CPI-U 지출 항목별 계절조정 지수(FRED). ▸ 줄을 누르면 세부 품목이 펼쳐져요.' },
       { sub: 'pce', id: 'pce-table', title: 'PCE 물가 (계절조정)', unit: '지수, 2017=100', digits: 1, modes: CPI_MODES, rows: PCE_PRICE, highlight: [1, 6], sep: [6], memoFrom: 7, src: 'https://fred.stlouisfed.org/release/tables?rid=54&eid=3208',
-        note: 'BEA 개인소득·지출 발표의 PCE 물가지수(FRED). 구분선 아래는 같은 품목을 다르게 묶은 집계예요. \'시장가격 기반\'은 은행 무료 서비스처럼 실제 가격이 없어 BEA가 추정하는 항목을 뺀 물가예요.' },
+        note: 'BEA 개인소득·지출 발표의 PCE 물가지수(FRED). 구분선 아래는 같은 품목을 다르게 묶은 집계예요. \'시장가격 기반\'은 은행 무료 서비스처럼 실제 가격이 없어 BEA가 추정하는 항목을 뺀 물가예요. 슈퍼코어는 원표에 없어 FRED 별도 시리즈(IA001260M)로 넣었어요.' },
     ],
     charts: [
       { sub: 'main', id: 'chart-price', title: '기준금리 · CPI · 근원 CPI · PCE · Core PCE', table: FRED_M, unit: '%', wide: true, defs: [
@@ -1170,10 +1171,11 @@ const PAGES = {
         { other: true, hidden: true, dash: 'dashed', label: '에너지', exact: 'CPIENGSL', transform: 'yoy' },
         { other: true, hidden: true, dash: 'dotted', label: '식품', exact: 'CPIUFDSL', transform: 'yoy' },
       ], note: '근원 상품 = 식품·에너지 제외 상품, 주거비 = Shelter. 에너지·식품은 범례를 누르면 보여요' },
-      { sub: 'pce', id: 'pce-yoy', title: 'PCE · 근원 PCE (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
+      { sub: 'pce', id: 'pce-yoy', title: 'PCE · 근원 · 슈퍼코어 (YoY)', table: FRED_M, unit: '%', digits: 1, defs: [
         { color: '--slot-1', label: 'PCE', exact: 'PCEPI', transform: 'yoy' },
         { color: '--slot-2', label: '근원 PCE', exact: 'PCEPILFE', transform: 'yoy' },
-      ] },
+        { color: '--slot-3', label: '슈퍼코어', exact: 'IA001260M', transform: 'yoy' },
+      ], note: '슈퍼코어 = 에너지·주거를 뺀 서비스' },
       { sub: 'pce', id: 'pce-mom', title: 'PCE · 근원 PCE (MoM)', table: FRED_M, unit: '%', digits: 1, bar: true, defs: [
         { color: '--slot-1', label: 'PCE', exact: 'PCEPI', transform: 'mom' },
         { color: '--slot-2', label: '근원 PCE', exact: 'PCEPILFE', transform: 'mom' },
