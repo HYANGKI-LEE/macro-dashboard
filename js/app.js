@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261228b';
+const VERSION = '20261228c';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -8,6 +8,8 @@ const FRED_D = 'fred_daily';
 const FRED_W = 'fred_weekly';
 const FRED_M = 'fred_monthly';
 const FRED_Q = 'fred_quarterly';
+//   bea_*     : BEA 품목별 PCE 물가 (scripts/bea/build_bea_pce_db.py) — 칼럼 = BEA 시리즈 코드. 줄 구성은 js/pce-items.js
+const BEA_M = 'bea_monthly';
 //   korea_*   : 한국 지표 (scripts/korea/build_korea_db.py) — 연령별 자영업자 등 연평균
 const KOREA_A = 'korea_annual';
 // OECD 33개국 자영업자 비중·명목 GDP (scripts/korea/build_oecd_db.py)
@@ -819,6 +821,10 @@ const PCE_PRICE = CPI_ROWS([
   ['DPCMRG3M086SBEA', '시장가격 기반 PCE', 0, 'Market-based PCE'],
   ['DPCXRG3M086SBEA', '시장가격 기반 근원 PCE', 0, 'Market-based PCE excluding food and energy'],
 ]);
+// PCE 품목별 (BEA Table 2.4.4U): 4단계부터는 처음에 접어 둠
+const BEA_ROWS = (list) => list.map(([code, name, level, en], i) => [i + 1, code || null, BEA_M, name, level, en, level >= 4]);
+const PCE_ITEM = BEA_ROWS(PCE_ITEM_ROWS);
+const PCE_SPECIAL = BEA_ROWS(PCE_SPECIAL_ROWS);
 // 월간 표(CPI 등)용: modes 에 배열을 주면 그 버튼을 씀 (첫 번째가 기본)
 const CPI_MODES = [{ key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'mom', label: 'MoM (전월비)' }, { key: 'raw', label: '지수' }];
 const CPI_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=10&eid=${eid}`;
@@ -1147,6 +1153,10 @@ const PAGES = {
       ], note: 'BLS CPI-U 지출 항목별 계절조정 지수(FRED). ▸ 줄을 누르면 세부 품목이 펼쳐져요.' },
       { sub: 'pce', id: 'pce-table', title: 'PCE 물가 (계절조정)', unit: '지수, 2017=100', digits: 1, modes: CPI_MODES, rows: PCE_PRICE, highlight: [1, 6], sep: [6], memoFrom: 7, src: 'https://fred.stlouisfed.org/release/tables?rid=54&eid=3208',
         note: 'BEA 개인소득·지출 발표의 PCE 물가지수(FRED). 구분선 아래는 같은 품목을 다르게 묶은 집계예요. \'시장가격 기반\'은 은행 무료 서비스처럼 실제 가격이 없어 BEA가 추정하는 항목을 뺀 물가예요. 슈퍼코어는 원표에 없어 FRED 별도 시리즈(IA001260M)로 넣었어요.' },
+      { sub: 'pce', id: 'pce-items', title: 'PCE 물가 품목별 (계절조정)', digits: 1, modes: CPI_MODES, foldByVariant: true, src: 'https://apps.bea.gov/iTable/?reqid=19&step=2&isuri=1&categories=underlying', variants: [
+        { key: 'item', label: '품목별', rows: PCE_ITEM, unit: '지수, 2017=100' },
+        { key: 'special', label: '추가 집계', rows: PCE_SPECIAL, unit: '지수, 2017=100' },
+      ], note: 'BEA 세부표 Table 2.4.4U (원표 링크에서 Section 2). ▸ 줄을 누르면 세부 품목이 펼쳐져요. 세부 품목은 BEA가 추정에 많이 의존해 정확도가 낮고 자주 수정돼요.' },
     ],
     charts: [
       { sub: 'main', id: 'chart-price', title: '기준금리 · CPI · 근원 CPI · PCE · Core PCE', table: FRED_M, unit: '%', wide: true, defs: [
@@ -2413,12 +2423,12 @@ function drawNipa(spec, page) {
   el.innerHTML = `
     <thead><tr><th class="line">줄</th><th class="name">항목 (${unit})</th>${quarters.map((t) => `<th>${colLabel(t)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(({ row: [line, t, , name, level, en], at }, i) => {
-      const hidden = parents[i].some((l) => collapsed.has(l));
+      if (parents[i].some((l) => collapsed.has(l))) return ''; // 접힌 줄은 그리지 않음 (PCE 품목별은 360줄이 넘음). 펼치면 다시 그린다
       const toggle = hasKids(i) ? `<span class="fold">${collapsed.has(line) ? '▸' : '▾'}</span>` : '<span class="fold"></span>';
       // memoFrom: 그 줄부터는 참고 항목이라 한 단계 들여 보여줌 (위계는 그대로)
       const shown = spec.highlight?.includes(line) ? 0 : line >= (spec.memoFrom ?? Infinity) ? level + 1 : level;
       const cls = [`lv${shown}`, hasKids(i) && 'parent', spec.sep?.includes(line) && 'sep'].filter(Boolean).join(' ');
-      return `<tr class="${cls}" data-line="${line}"${hidden ? ' hidden' : ''}><td class="line">${line}</td><th class="name" title="${en}${t ? ` (${t})` : ''}">${toggle}${name}</th>${quarters.map((q) => cell(at.get(q))).join('')}</tr>`;
+      return `<tr class="${cls}" data-line="${line}"><td class="line">${line}</td><th class="name" title="${en}${t ? ` (${t})` : ''}">${toggle}${name}</th>${quarters.map((q) => cell(at.get(q))).join('')}</tr>`;
     }).join('')}</tbody>`;
   el.querySelectorAll('tbody tr.parent').forEach((tr) => {
     tr.onclick = () => {
@@ -2484,7 +2494,7 @@ function buildPages() {
   });
 
   // src: 원표 링크 (FRED 발표표 등)
-  const src = (c) => (c.src ? `<p class="note src"><a href="${c.src}" target="_blank" rel="noopener">${c.src.includes('federalreserve.gov') ? '연준' : c.src.includes('bls.gov') ? 'BLS' : 'FRED'} 원표 보기 ↗</a></p>` : '');
+  const src = (c) => (c.src ? `<p class="note src"><a href="${c.src}" target="_blank" rel="noopener">${c.src.includes('federalreserve.gov') ? '연준' : c.src.includes('bls.gov') ? 'BLS' : c.src.includes('bea.gov') ? 'BEA' : 'FRED'} 원표 보기 ↗</a></p>` : '');
   for (const [id, cfg] of Object.entries(PAGES)) {
     const cell = (c) => `
       <div${c.wide ? ' class="wide"' : c.span2 ? ' class="span2"' : ''}>

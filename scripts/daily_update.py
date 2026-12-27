@@ -7,7 +7,8 @@ TradingCheckboard 의 daily_update.py 와 같은 방식.
   A. 웹 데이터 (인포맥스 불필요)
      1. FRED: scripts/fred/build_fred_db.py -> data/fred_daily/weekly/monthly/quarterly.db
      2. 리치먼드 연은: scripts/richmond/build_richmond_db.py -> data/fred_monthly.db (RICH_*)
-     3. 값이 실제로 바뀐 DB만 커밋해서 push (빌드하면 값이 같아도 파일 바이트가 바뀌어서, market 표 내용으로 비교)
+     3. BEA 품목별 PCE 물가: scripts/bea/build_bea_pce_db.py -> data/bea_monthly.db (BEA 파일이 바뀐 때만 = 월 1~2회)
+     4. 값이 실제로 바뀐 DB만 커밋해서 push (빌드하면 값이 같아도 파일 바이트가 바뀌어서, market 표 내용으로 비교)
   B. 인포맥스 엑셀(ISM) - 실패하면 --retry-minutes 간격으로 --max-attempts 번 재시도
      1. data/Infomax_data.xlsx 를 임시 복사본에서 인포맥스로 재조회(scripts/excel/refresh_infomax.ps1)
      2. 확인: 제조업 PMI 최신 월·개수가 기존보다 줄지 않았는지 -> 통과해야 엑셀 교체
@@ -40,10 +41,11 @@ REPO = os.path.dirname(HERE)
 VENDOR = os.path.join(HERE, 'vendor')
 if os.path.isdir(VENDOR):
     sys.path.insert(0, VENDOR)
-sys.path[:0] = [os.path.join(HERE, 'excel'), os.path.join(HERE, 'richmond')]
+sys.path[:0] = [os.path.join(HERE, 'excel'), os.path.join(HERE, 'richmond'), os.path.join(HERE, 'bea')]
 
 import openpyxl  # noqa: E402
 
+import build_bea_pce_db as BEA  # noqa: E402
 import build_ism_db as ISM  # noqa: E402
 import build_richmond_db as RICH  # noqa: E402
 
@@ -55,7 +57,7 @@ DONE_ISM = os.path.join(LOG_DIR, f'done_{TODAY:%Y%m%d}')
 POWERSHELL = r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
 REFRESH_PS1 = os.path.join(HERE, 'excel', 'refresh_infomax.ps1')
 BUILD_FRED = os.path.join(HERE, 'fred', 'build_fred_db.py')
-WEB_DBS = [f'data/fred_{f}.db' for f in ('daily', 'weekly', 'monthly', 'quarterly')]
+WEB_DBS = [f'data/fred_{f}.db' for f in ('daily', 'weekly', 'monthly', 'quarterly')] + ['data/bea_monthly.db']
 ISM_DBS = ['data/ism.db', 'data/fred_monthly.db']
 
 
@@ -88,6 +90,8 @@ def digest(rel):
         h.update(repr([r[1] for r in con.execute('PRAGMA table_info(market)')]).encode())
         for row in con.execute('SELECT * FROM market ORDER BY date'):
             h.update(repr(row).encode())
+        # 원본 파일 시각(BEA)도 비교: 값이 같아도 저장해 둬야 다음 실행이 다시 내려받지 않는다
+        h.update(repr(con.execute("SELECT value FROM meta WHERE key='source_last_modified'").fetchall()).encode())
     finally:
         con.close()
     return h.hexdigest()
@@ -132,7 +136,7 @@ def publish(files, before, message, no_push):
     log('  [git] push 완료')
 
 
-# ---------- A. 웹 데이터 (FRED, 리치먼드) ----------
+# ---------- A. 웹 데이터 (FRED, 리치먼드, BEA) ----------
 
 ACTIONS_RUNS = 'https://api.github.com/repos/HYANGKI-LEE/macro-dashboard/actions/workflows/data-web.yml/runs?status=success&per_page=1'
 
@@ -181,7 +185,13 @@ def update_web(args):
     except (Exception, SystemExit) as e:  # noqa: BLE001 - 리치먼드 실패로 FRED 반영을 막지 않는다
         log(f'[리치먼드] 실패: {type(e).__name__}: {e}')
         ok = False
-    publish(WEB_DBS, before, f'FRED·리치먼드 데이터 업데이트 ({TODAY}, 자동)', args.no_push)
+    try:
+        log('[BEA] build_bea_pce_db 시작')
+        BEA.main()
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - BEA 실패로 FRED 반영을 막지 않는다
+        log(f'[BEA] 실패: {type(e).__name__}: {e}')
+        ok = False
+    publish(WEB_DBS, before, f'FRED·리치먼드·BEA 데이터 업데이트 ({TODAY}, 자동)', args.no_push)
     return ok
 
 

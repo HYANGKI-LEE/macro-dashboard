@@ -177,6 +177,8 @@ p.note { margin: 0 0 4px; min-height: 1em; color: var(--text-muted); font-size: 
 .nipa-table tr.lv4 .name { padding-left: 68px; color: var(--text-secondary); }
 .nipa-table tr.lv5 .name { padding-left: 84px; color: var(--text-secondary); }
 .nipa-table tr.lv6 .name { padding-left: 100px; color: var(--text-muted); }
+.nipa-table tr.lv7 .name { padding-left: 116px; color: var(--text-muted); }
+.nipa-table tr.lv8 .name { padding-left: 132px; color: var(--text-muted); }
 
 .loading {
   position: absolute; inset: 0;
