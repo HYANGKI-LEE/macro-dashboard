@@ -13,7 +13,7 @@
 | `data/korind_annual.db` | 업종별 상용·비임금근로자, 매년 상반기 (국가데이터처 지역별고용조사 KOSIS DT_1ES3B27J, ecos 리포 `kosis_industry_emp.py`) | `python scripts/korea/build_industry_db.py` (수동, 로컬 ecos 집계 DB 필요) |
 | `data/krcard_monthly.db` | 신용카드 이용금액·건수·발급장수, 월간 2003~ (한국은행 ECOS 601Y003) | `python scripts/korea/build_card_db.py` (자동, Actions. Secret `ECOS_API_KEY` 필요) |
 | `data/krccsi_monthly.db` | 소비자심리지수·세부 CSI, 월간 2008.7~ (한국은행 ECOS 511Y002) | `python scripts/korea/build_ccsi_db.py` (자동, Actions) |
-| `data/krnowcast_weekly.db` | 나우캐스트 신용카드 이용금액 전체·성별·연령·업종, 주간 2020~, 2020년 1월=100 (국가데이터처) | `python scripts/korea/build_nowcast_db.py` (자동, PC 스케줄러. GitHub 서버는 접속 불가) |
+| `data/krnowcast_weekly.db` | 나우캐스트 신용카드 이용금액 전체·성별·연령·업종, 주간 2020~, 2020년 1월=100 (국가데이터처) | `python scripts/korea/build_nowcast_db.py` (자동, Actions + PC 스케줄러. GitHub 에서는 가끔 접속이 안 됨) |
 | `data/krsbiz_monthly.db` | 소상공인·전통시장 체감/전망 BSI 2002~, 업종·부문별 2025.3~ (e-나라지표 + 중기부 보고서 PDF) | `python scripts/korea/build_sbiz_db.py` (자동, Actions. pymupdf 필요) |
 | `data/krgreenbook_monthly.db` | 그린북 속보 지표(카드 국내승인액·온라인·백화점 등 전년동월비) 2019.5~ (KDI 에 올라온 PDF) | `python scripts/korea/build_greenbook_db.py` (자동, Actions. pymupdf 필요) |
 | `data/oecd_annual.db` | OECD 33개국 자영업자 비중·명목 GDP (OECD 공개 API, 키 불필요) | `python scripts/korea/build_oecd_db.py` (수동, 연 1~2회) |

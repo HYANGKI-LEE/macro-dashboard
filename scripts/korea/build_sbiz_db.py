@@ -128,7 +128,7 @@ def main():
     con = connect(DB)
     try:
         cols = nara()
-    except SystemExit as e:  # GitHub 서버에서는 접속이 안 됨. 최신 값은 아래 보고서에서 나오므로 이미 쌓인 DB 가 있으면 계속한다
+    except SystemExit as e:  # GitHub 서버에서는 접속이 안 될 때가 있음. 최신 값은 아래 보고서에서 나오므로 이미 쌓인 DB 가 있으면 계속한다
         if not get_meta(con, 'reports'):
             raise
         print(f'  e-나라지표 건너뜀: {e}')

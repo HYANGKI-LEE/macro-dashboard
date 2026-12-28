@@ -11,7 +11,7 @@ TradingCheckboard 의 daily_update.py 와 같은 방식.
      4. 값이 실제로 바뀐 DB만 커밋해서 push (빌드하면 값이 같아도 파일 바이트가 바뀌어서, market 표 내용으로 비교)
   C. 한국 소비: scripts/korea/build_{card,ccsi,nowcast,sbiz,greenbook}_db.py -> data/kr*.db. 값이 바뀐 때만 커밋.
      ECOS_API_KEY 가 있는 곳에서만 돈다 (Actions 는 Secret, PC 는 ecos/.env). 없으면 Actions 는 실패, PC 는 건너뜀
-     Actions 는 data-korea.yml 이 따로 돌린다. 나우캐스트만 GitHub 에서 접속이 안 돼 PC 가 받는다
+     Actions 는 data-korea.yml 이 따로 돌린다. GitHub 에서 가끔 접속이 안 되는 사이트가 있어 PC 도 같이 받는다
   B. 인포맥스 엑셀(ISM) - 실패하면 --retry-minutes 간격으로 --max-attempts 번 재시도
      1. data/Infomax_data.xlsx 를 임시 복사본에서 인포맥스로 재조회(scripts/excel/refresh_infomax.ps1)
      2. 확인: 제조업 PMI 최신 월·개수가 기존보다 줄지 않았는지 -> 통과해야 엑셀 교체
@@ -74,7 +74,9 @@ KR_STEPS = [  # (이름, 모듈, DB)
     ('그린북', build_greenbook_db, 'data/krgreenbook_monthly.db'),
 ]
 KR_DBS = [db for _, _, db in KR_STEPS]
-PC_ONLY = {'나우캐스트'}  # data.kostat.go.kr 은 GitHub 서버의 접속을 받지 않아 PC 스케줄러(평일 07:00)만 받는다
+# 국내 사이트가 GitHub 서버의 접속을 안 받아줄 때가 있다(서버마다 다름). 접속 실패는 경고로만 남기고,
+# DB 의 마지막 날짜가 이 일수보다 오래되면 그때 실패로 알린다. PC 스케줄러(평일 07:00)도 같은 자료를 받는다.
+MAX_AGE = {'카드': 150, '소비자심리': 70, '나우캐스트': 35, '소상공인': 75, '그린북': 95}
 ISM_DBS = ['data/ism.db', 'data/fred_monthly.db']
 
 
@@ -214,6 +216,21 @@ def update_web(args):
 
 # ---------- C. 한국 소비 (ECOS·나우캐스트·소상공인 BSI·그린북) ----------
 
+def days_old(rel):
+    """DB 마지막 날짜가 며칠 전인지. 파일이 없으면 아주 큰 값."""
+    path = os.path.join(REPO, rel)
+    if not os.path.exists(path):
+        return 10 ** 6
+    con = sqlite3.connect(path)
+    try:
+        last = con.execute('SELECT MAX(date) FROM market').fetchone()[0]
+    except sqlite3.Error:
+        last = None
+    finally:
+        con.close()
+    return (TODAY - dt.date.fromisoformat(last)).days if last else 10 ** 6
+
+
 def update_korea(args):
     if not CARD.api_key():
         if os.environ.get('GITHUB_ACTIONS') == 'true':  # Secret 이 지워지거나 이름이 바뀌면 바로 알 수 있게 실패로 둔다
@@ -227,17 +244,19 @@ def update_korea(args):
             raise RuntimeError('git pull 실패: ' + out[:300])
     before = snapshot(KR_DBS)
     ok = True
-    for name, mod, _ in KR_STEPS:  # 한 곳이 막혀도 나머지는 반영한다
-        if name in PC_ONLY and os.environ.get('GITHUB_ACTIONS') == 'true':
-            log(f'[{name}] PC 에서만 받음 - 건너뜀')
-            continue
+    for name, mod, db in KR_STEPS:  # 한 곳이 막혀도 나머지는 반영한다
         try:
             log(f'[{name}] {mod.__name__} 시작')
             mod.main()
         except (Exception, SystemExit) as e:  # noqa: BLE001
-            log(f'[{name}] 실패: {type(e).__name__}: {e}')
+            stale = days_old(db) > MAX_AGE[name]
+            soft = isinstance(e, SystemExit) and '요청 실패' in str(e) and not stale
+            log(f'[{name}] {"접속이 안 돼 다음 실행에 다시 시도" if soft else "실패"}: {type(e).__name__}: {e}')
             if os.environ.get('GITHUB_ACTIONS') == 'true':  # 실행 화면 맨 위에 이유가 바로 보이게
-                print(f'::error title={name}::{type(e).__name__}: {str(e)[:200] if isinstance(e, (SystemExit, RuntimeError)) else ""}', flush=True)
+                why = str(e)[:200] if isinstance(e, (SystemExit, RuntimeError)) else ''
+                print(f'::{"warning" if soft else "error"} title={name}::{type(e).__name__}: {why}', flush=True)
+            if soft:
+                continue
             ok = False
     publish(KR_DBS, before, f'한국 소비 데이터 업데이트 ({TODAY}, 자동)', args.no_push)
     return ok
