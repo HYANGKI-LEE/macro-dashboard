@@ -11,7 +11,7 @@
 | `data/ism.db` (+ `fred_monthly.db`의 `ISM_*` 칼럼) | ISM 제조업·서비스업 PMI (인포맥스 엑셀 `data/Infomax_data.xlsx` ISM 시트, 로컬 전용) | `python scripts/excel/build_ism_db.py` (평일 07:00 자동, 인포맥스 로그인 필요) |
 | `data/korea_annual.db` | 한국 연령별 자영업자 (국가데이터처 경제활동인구조사, MDIS 원자료를 ecos 리포 `mdis_self_employed.py` 로 집계한 연평균 + KOSIS 연령별 인구), 상용근로자·자영업자 가구의 소득·원리금 상환액 (가계금융복지조사, ecos 리포 `hfs_excel.py`; 소득 중앙값은 KOSIS, `kosis_hfs_build.py`) | `python scripts/korea/build_korea_db.py` (수동, 로컬 ecos 집계 DB 필요) |
 | `data/korind_annual.db` | 업종별 상용·비임금근로자, 매년 상반기 (국가데이터처 지역별고용조사 KOSIS DT_1ES3B27J, ecos 리포 `kosis_industry_emp.py`) | `python scripts/korea/build_industry_db.py` (수동, 로컬 ecos 집계 DB 필요) |
-| `data/krcard_monthly.db` | 신용카드 이용금액·건수·발급장수, 월간 2003~ (한국은행 ECOS 601Y003) | `python scripts/korea/build_card_db.py` (자동. Secret `ECOS_API_KEY` 가 있으면 Actions, 없으면 PC 작업 스케줄러) |
+| `data/krcard_monthly.db` | 신용카드 이용금액·건수·발급장수, 월간 2003~ (한국은행 ECOS 601Y003) | `python scripts/korea/build_card_db.py` (자동, Actions. Secret `ECOS_API_KEY` 필요) |
 | `data/oecd_annual.db` | OECD 33개국 자영업자 비중·명목 GDP (OECD 공개 API, 키 불필요) | `python scripts/korea/build_oecd_db.py` (수동, 연 1~2회) |
 | `data/bea_monthly.db` | 품목별 PCE 물가지수, 월간 1959~ (BEA 세부표 Table 2.4.4U 공개 엑셀, 키 불필요, FRED에 없음). 새 달은 추가, 기존 달은 수정치로 덮어씀. 한글 이름은 `js/pce-items.js` | `python scripts/bea/build_bea_pce_db.py` |
 | `fred_monthly.db`의 `RICH_*` 칼럼 | 리치먼드 연은 제조업 서베이 (연은 홈페이지 엑셀, FRED에 없음) | `python scripts/richmond/build_richmond_db.py` |

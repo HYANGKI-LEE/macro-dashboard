@@ -10,7 +10,7 @@ TradingCheckboard 의 daily_update.py 와 같은 방식.
      3. BEA 품목별 PCE 물가: scripts/bea/build_bea_pce_db.py -> data/bea_monthly.db (BEA 파일이 바뀐 때만 = 월 1~2회)
      4. 값이 실제로 바뀐 DB만 커밋해서 push (빌드하면 값이 같아도 파일 바이트가 바뀌어서, market 표 내용으로 비교)
   C. 한국 신용카드(ECOS): scripts/korea/build_card_db.py -> data/krcard_monthly.db. 값이 바뀐 때(월 1회)만 커밋.
-     ECOS_API_KEY 가 있는 곳에서만 돈다 (Actions 는 Secret, PC 는 ecos/.env). 없으면 조용히 건너뜀
+     ECOS_API_KEY 가 있는 곳에서만 돈다 (Actions 는 Secret, PC 는 ecos/.env). 없으면 Actions 는 실패, PC 는 건너뜀
   B. 인포맥스 엑셀(ISM) - 실패하면 --retry-minutes 간격으로 --max-attempts 번 재시도
      1. data/Infomax_data.xlsx 를 임시 복사본에서 인포맥스로 재조회(scripts/excel/refresh_infomax.ps1)
      2. 확인: 제조업 PMI 최신 월·개수가 기존보다 줄지 않았는지 -> 통과해야 엑셀 교체
@@ -203,6 +203,8 @@ def update_web(args):
 
 def update_card(args):
     if not CARD.api_key():
+        if os.environ.get('GITHUB_ACTIONS') == 'true':  # Secret 이 지워지거나 이름이 바뀌면 바로 알 수 있게 실패로 둔다
+            raise RuntimeError('Secret ECOS_API_KEY 가 없습니다')
         log('[카드] ECOS_API_KEY 가 없어 건너뜀')
         return True
     if os.environ.get('GITHUB_ACTIONS') != 'true' and not args.no_push:

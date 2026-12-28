@@ -36,7 +36,7 @@ jobs:
       - name: Build FRED·Richmond·BEA DB, commit changed DBs
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}   # 한국 신용카드. 등록 안 돼 있으면 그 단계만 건너뜀
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}   # 한국 신용카드
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
