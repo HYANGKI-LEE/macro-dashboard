@@ -30,7 +30,7 @@ def text(cell):
 
 def nara():
     end = dt.date.today().strftime('%Y%m')
-    s = request('GET', NARA, 'e-나라지표', params={'stts_cd': '119901', 'idx_cd': '1199', 'freq': 'M', 'period': f'200201:{end}'}).text
+    s = request('GET', NARA, 'e-나라지표', tries=1, params={'stts_cd': '119901', 'idx_cd': '1199', 'freq': 'M', 'period': f'200201:{end}'}).text
     rows = [[text(c) for c in re.findall(r'<t[hd][^>]*>([\s\S]*?)</t[hd]>', r)] for r in re.findall(r'<tr[\s\S]*?</tr>', s)]
     months = [re.fullmatch(r'(\d{4}) (\d\d)월', c) for c in rows[0][1:]]
     if not months or not all(months):
@@ -126,7 +126,13 @@ def label(c):
 
 def main():
     con = connect(DB)
-    cols = nara()
+    try:
+        cols = nara()
+    except SystemExit as e:  # GitHub 서버에서는 접속이 안 됨. 최신 값은 아래 보고서에서 나오므로 이미 쌓인 DB 가 있으면 계속한다
+        if not get_meta(con, 'reports'):
+            raise
+        print(f'  e-나라지표 건너뜀: {e}')
+        cols = {}
     done = set(filter(None, get_meta(con, 'reports').split(',')))
     # 보고서 값이 이미 있는 칸은 그대로 두고 빈칸만 채운다
     save(con, cols, {c: label(c) for c in cols}, only_new=True)

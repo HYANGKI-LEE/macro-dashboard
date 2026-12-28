@@ -18,7 +18,7 @@ def request(method, url, what, tries=3, **kw):
         if i:
             time.sleep(4 * i)
         try:
-            r = requests.request(method, url, headers=UA, timeout=60, **kw)
+            r = requests.request(method, url, headers=UA, timeout=(15, 60), **kw)
             if r.ok:
                 return r
             why = f'HTTP {r.status_code}'

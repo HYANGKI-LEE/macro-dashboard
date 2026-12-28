@@ -11,6 +11,7 @@ TradingCheckboard 의 daily_update.py 와 같은 방식.
      4. 값이 실제로 바뀐 DB만 커밋해서 push (빌드하면 값이 같아도 파일 바이트가 바뀌어서, market 표 내용으로 비교)
   C. 한국 소비: scripts/korea/build_{card,ccsi,nowcast,sbiz,greenbook}_db.py -> data/kr*.db. 값이 바뀐 때만 커밋.
      ECOS_API_KEY 가 있는 곳에서만 돈다 (Actions 는 Secret, PC 는 ecos/.env). 없으면 Actions 는 실패, PC 는 건너뜀
+     Actions 는 data-korea.yml 이 따로 돌린다. 나우캐스트만 GitHub 에서 접속이 안 돼 PC 가 받는다
   B. 인포맥스 엑셀(ISM) - 실패하면 --retry-minutes 간격으로 --max-attempts 번 재시도
      1. data/Infomax_data.xlsx 를 임시 복사본에서 인포맥스로 재조회(scripts/excel/refresh_infomax.ps1)
      2. 확인: 제조업 PMI 최신 월·개수가 기존보다 줄지 않았는지 -> 통과해야 엑셀 교체
@@ -22,7 +23,7 @@ TradingCheckboard 의 daily_update.py 와 같은 방식.
   강제 종료하므로, 겹치면 서로의 Excel 을 끌 수 있다.
 - B는 PC 켜짐(절전 가능)과 윈도우·인포맥스 로그인 필요. B는 시작 전에 origin 을 pull 해서
   Actions 가 올린 최신 fred_monthly.db 위에 ISM_* 칼럼을 합친다 (안 그러면 바이너리 충돌). 실패한 단계의 엑셀·DB 는 그대로.
-- 의존성(openpyxl, requests)은 scripts/vendor (pip install --target, 깃 미추적). 작업 스케줄러는 Claude 앱 안에서 --user 로
+- 의존성(openpyxl, requests, pymupdf)은 scripts/vendor (pip install --target, 깃 미추적). 작업 스케줄러는 Claude 앱 안에서 --user 로
   설치한 패키지를 못 보기 때문 (TradingCheckboard 와 같은 함정). FRED 키는 .env.
 
 사용: python -X utf8 scripts/daily_update.py [--force] [--skip-web] [--skip-ism] [--skip-excel] [--no-push]
@@ -73,6 +74,7 @@ KR_STEPS = [  # (이름, 모듈, DB)
     ('그린북', build_greenbook_db, 'data/krgreenbook_monthly.db'),
 ]
 KR_DBS = [db for _, _, db in KR_STEPS]
+PC_ONLY = {'나우캐스트'}  # data.kostat.go.kr 은 GitHub 서버의 접속을 받지 않아 PC 스케줄러(평일 07:00)만 받는다
 ISM_DBS = ['data/ism.db', 'data/fred_monthly.db']
 
 
@@ -226,6 +228,9 @@ def update_korea(args):
     before = snapshot(KR_DBS)
     ok = True
     for name, mod, _ in KR_STEPS:  # 한 곳이 막혀도 나머지는 반영한다
+        if name in PC_ONLY and os.environ.get('GITHUB_ACTIONS') == 'true':
+            log(f'[{name}] PC 에서만 받음 - 건너뜀')
+            continue
         try:
             log(f'[{name}] {mod.__name__} 시작')
             mod.main()
