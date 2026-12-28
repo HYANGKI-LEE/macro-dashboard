@@ -9,6 +9,8 @@ TradingCheckboard 의 daily_update.py 와 같은 방식.
      2. 리치먼드 연은: scripts/richmond/build_richmond_db.py -> data/fred_monthly.db (RICH_*)
      3. BEA 품목별 PCE 물가: scripts/bea/build_bea_pce_db.py -> data/bea_monthly.db (BEA 파일이 바뀐 때만 = 월 1~2회)
      4. 값이 실제로 바뀐 DB만 커밋해서 push (빌드하면 값이 같아도 파일 바이트가 바뀌어서, market 표 내용으로 비교)
+  C. 한국 신용카드(ECOS): scripts/korea/build_card_db.py -> data/krcard_monthly.db. 값이 바뀐 때(월 1회)만 커밋.
+     ECOS_API_KEY 가 있는 곳에서만 돈다 (Actions 는 Secret, PC 는 ecos/.env). 없으면 조용히 건너뜀
   B. 인포맥스 엑셀(ISM) - 실패하면 --retry-minutes 간격으로 --max-attempts 번 재시도
      1. data/Infomax_data.xlsx 를 임시 복사본에서 인포맥스로 재조회(scripts/excel/refresh_infomax.ps1)
      2. 확인: 제조업 PMI 최신 월·개수가 기존보다 줄지 않았는지 -> 통과해야 엑셀 교체
@@ -41,11 +43,12 @@ REPO = os.path.dirname(HERE)
 VENDOR = os.path.join(HERE, 'vendor')
 if os.path.isdir(VENDOR):
     sys.path.insert(0, VENDOR)
-sys.path[:0] = [os.path.join(HERE, 'excel'), os.path.join(HERE, 'richmond'), os.path.join(HERE, 'bea')]
+sys.path[:0] = [os.path.join(HERE, 'excel'), os.path.join(HERE, 'richmond'), os.path.join(HERE, 'bea'), os.path.join(HERE, 'korea')]
 
 import openpyxl  # noqa: E402
 
 import build_bea_pce_db as BEA  # noqa: E402
+import build_card_db as CARD  # noqa: E402
 import build_ism_db as ISM  # noqa: E402
 import build_richmond_db as RICH  # noqa: E402
 
@@ -58,6 +61,7 @@ POWERSHELL = r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
 REFRESH_PS1 = os.path.join(HERE, 'excel', 'refresh_infomax.ps1')
 BUILD_FRED = os.path.join(HERE, 'fred', 'build_fred_db.py')
 WEB_DBS = [f'data/fred_{f}.db' for f in ('daily', 'weekly', 'monthly', 'quarterly')] + ['data/bea_monthly.db']
+CARD_DBS = ['data/krcard_monthly.db']
 ISM_DBS = ['data/ism.db', 'data/fred_monthly.db']
 
 
@@ -195,6 +199,24 @@ def update_web(args):
     return ok
 
 
+# ---------- C. 한국 신용카드 (ECOS) ----------
+
+def update_card(args):
+    if not CARD.api_key():
+        log('[카드] ECOS_API_KEY 가 없어 건너뜀')
+        return True
+    if os.environ.get('GITHUB_ACTIONS') != 'true' and not args.no_push:
+        rc, out = git('pull', '--rebase', '--autostash', 'origin', 'main')
+        if rc != 0:
+            git('rebase', '--abort')
+            raise RuntimeError('git pull 실패: ' + out[:300])
+    before = snapshot(CARD_DBS)
+    log('[카드] build_card_db 시작')
+    CARD.main()
+    publish(CARD_DBS, before, f'한국 신용카드 데이터 업데이트 ({TODAY}, 자동)', args.no_push)
+    return True
+
+
 # ---------- B. 인포맥스 엑셀 (ISM) ----------
 
 def infomax_running():
@@ -303,8 +325,14 @@ def main():
             log(f'[웹] ERROR: {type(e).__name__}: {e}')
             web_ok = False
 
+    try:
+        update_card(args)
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - 카드 실패로 ISM 을 막지 않는다
+        log(f'[카드] 실패: {type(e).__name__}: {e}')
+        web_ok = False
+
     if args.skip_ism:
-        log('=== 완료 ===' if web_ok else '=== 웹 단계 실패 ===')
+        log('=== 완료 ===' if web_ok else '=== 웹·카드 단계 실패 ===')
         return 0 if web_ok else 1  # Actions 에서 실패로 보이게
     if os.path.exists(DONE_ISM) and not args.force:
         log('[ISM] 오늘은 이미 완료 - 건너뜁니다')

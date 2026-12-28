@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261228c';
+const VERSION = '20261228d';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -16,6 +16,8 @@ const KOREA_A = 'korea_annual';
 const OECD_A = 'oecd_annual';
 // 업종별 상용·비임금근로자, 매년 상반기 값 (scripts/korea/build_industry_db.py)
 const KORIND_A = 'korind_annual';
+// 신용카드 이용 (한국은행 ECOS 601Y003, scripts/korea/build_card_db.py) — 칼럼 = CARD_<ECOS 항목코드>
+const KRCARD_M = 'krcard_monthly';
 //   mfg_*     : FRED 항목별 DB (HYANGKI-LEE/fred 의 build_db.py → output/db/*.db). 복사하지 않고 public 리포에서 바로 읽음
 //               세로형(series_id, date, value)이라 LONG_DB 로 주소·테이블을 지정. 칼럼 = FRED 티커
 //               DB는 fred 리포의 data 브랜치에 있음 (평일 07:00 KST GitHub Actions가 갱신, 이력 없이 덮어씀)
@@ -1069,7 +1071,14 @@ const IP_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=13&eid
 const IP_MODES = [{ key: 'mom', label: 'MoM (전월비)' }, { key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'raw', label: '지수' }];
 
 const NAV_ORDER = ['growth', 'gdp', 'flow', 'inflation', 'labor', 'industry', 'production', 'business', 'ism', 'household', 'retail', 'housing',
-  'trade', 'fiscal', 'money', 'banks', 'finance', 'credit', 'kr-labor'];
+  'trade', 'fiscal', 'money', 'banks', 'finance', 'credit', 'kr-household', 'kr-card', 'kr-labor'];
+
+// 신용카드 이용금액 (백만 원 → 조 원)
+const CARD_MODES = [{ key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'raw', label: '금액' }];
+const CARD_ROWS = [
+  ['CARD_200000', '전체', 0], ['CARD_201000', '개인', 1], ['CARD_201010', '일반구매', 2], ['CARD_201020', '할부구매', 2],
+  ['CARD_201030', '현금서비스', 2], ['CARD_202000', '법인', 1], ['CARD_200000_BANK', '은행계', 1], ['CARD_200000_NONBANK', '비은행계', 1],
+].map(([code, name, level], i) => [i + 1, code, KRCARD_M, name, level, name]);
 
 // 연령별 자영업자 (만 명). [칼럼, 이름, 색, 선 모양]
 const KR_SE_AGES = [
@@ -1091,6 +1100,43 @@ const OECD_NAMES = { AUS: '호주', AUT: '오스트리아', BEL: '벨기에', CA
 const oecdDefs = (kind) => Object.entries(OECD_NAMES).map(([c, label]) => ({ exact: `OECD_${kind}_${c}`, label, country: c }));
 
 const PAGES = {
+  // 한국 › 개인·가계 (내용은 하위 페이지에)
+  'kr-household': { group: 'kr', title: '개인·가계', charts: [] },
+  'kr-card': {
+    group: 'kr',
+    parent: 'kr-household',
+    title: '카드 이용금액',
+    desc: '한국은행 ECOS 신용카드 통계(601Y003), 월간. 계절조정을 하지 않은 값이라 명절·연말·영업일 수에 따라 달마다 출렁여요. 체크카드는 들어 있지 않아요.',
+    cols: 3,
+    defaultPeriod: 's2010',
+    nipa: [
+      { id: 'kr-card-table', title: '신용카드 이용금액', unit: '조 원', digits: 1, scale: 1e-6, modes: CARD_MODES, rows: CARD_ROWS, sep: [7], src: 'https://ecos.bok.or.kr/',
+        note: '원계열. 구분선 아래는 전체 금액을 카드사 종류별로 나눈 것. 은행계 = 은행과 은행 계열 카드사.' },
+    ],
+    charts: [
+      { id: 'kr-card-amt', span2: true, title: '월별 신용카드 이용금액', table: KRCARD_M, unit: '조 원', digits: 1, bar: true, stack: true, defs: [
+        { color: '--slot-1', label: '개인', exact: 'CARD_201000', scale: 1e-6 },
+        { color: '--slot-2', label: '법인', exact: 'CARD_202000', scale: 1e-6 },
+      ], note: '현금서비스 포함' },
+      { id: 'kr-card-yoy', title: '이용금액 증가율 (YoY)', table: KRCARD_M, unit: '%', digits: 1, defs: [
+        { color: '--slot-1', label: '개인', exact: 'CARD_201000', transform: 'yoy' },
+        { color: '--slot-5', label: '전체', exact: 'CARD_200000', transform: 'yoy' },
+        { color: '--slot-2', hidden: true, label: '법인', exact: 'CARD_202000', transform: 'yoy' },
+      ], note: '법인은 변동이 커서 숨겨 뒀어요. 범례를 누르면 보여요' },
+      { id: 'kr-card-type', title: '개인 이용금액 구성', table: KRCARD_M, unit: '조 원', digits: 1, bar: true, stack: true, defs: [
+        { color: '--slot-1', label: '일반구매', exact: 'CARD_201010', scale: 1e-6 },
+        { color: '--slot-4', label: '할부구매', exact: 'CARD_201020', scale: 1e-6 },
+        { color: '--slot-2', label: '현금서비스', exact: 'CARD_201030', scale: 1e-6 },
+      ] },
+      { id: 'kr-card-share', title: '개인 이용금액 중 할부·현금서비스', table: KRCARD_M, unit: '%', digits: 1, zero: true, defs: [
+        { color: '--slot-4', label: '할부구매', exact: 'CARD_201020', div: 'CARD_201000', scale: 100 },
+        { color: '--slot-2', label: '현금서비스', exact: 'CARD_201030', div: 'CARD_201000', scale: 100 },
+      ], note: '분모는 개인 이용금액 전체' },
+      { id: 'kr-card-ticket', title: '개인 일반구매 1건당 금액', table: KRCARD_M, unit: '만 원', digits: 2, defs: [
+        { color: '--slot-1', label: '1건당 금액', exact: 'CARD_201010', div: 'CARD_101010', scale: 0.1 },
+      ], note: '일반구매 금액 ÷ 건수 (할부 제외)' },
+    ],
+  },
   'kr-labor': {
     group: 'kr',
     title: '고용 및 인구',
@@ -2442,6 +2488,7 @@ function drawNipa(spec, page) {
   if (wrap.dataset.view !== view) { // 기간·기준이 바뀌었을 때만 최신 기간(오른쪽 끝)으로 스크롤
     wrap.scrollLeft = wrap.scrollWidth;
     wrap.dataset.view = view;
+    document.fonts?.ready.then(() => { if (wrap.dataset.view === view) wrap.scrollLeft = wrap.scrollWidth; }); // 글꼴이 늦게 오면 칸이 넓어져 끝이 밀림
   }
   const missing = rows.filter((r) => r.row[1] && !r.at.size && !(pct && noPct.has(r.row[0]))).map((r) => r.row[1]);
   document.getElementById(`note-${spec.id}`).textContent = [spec.note, missing.length ? `${periodName(period)} 값 없음: ${missing.join(', ')}` : ''].filter(Boolean).join(' · ');
@@ -2494,7 +2541,7 @@ function buildPages() {
   });
 
   // src: 원표 링크 (FRED 발표표 등)
-  const src = (c) => (c.src ? `<p class="note src"><a href="${c.src}" target="_blank" rel="noopener">${c.src.includes('federalreserve.gov') ? '연준' : c.src.includes('bls.gov') ? 'BLS' : c.src.includes('bea.gov') ? 'BEA' : 'FRED'} 원표 보기 ↗</a></p>` : '');
+  const src = (c) => (c.src ? `<p class="note src"><a href="${c.src}" target="_blank" rel="noopener">${c.src.includes('federalreserve.gov') ? '연준' : c.src.includes('bls.gov') ? 'BLS' : c.src.includes('bea.gov') ? 'BEA' : c.src.includes('bok.or.kr') ? 'ECOS' : 'FRED'} 원표 보기 ↗</a></p>` : '');
   for (const [id, cfg] of Object.entries(PAGES)) {
     const cell = (c) => `
       <div${c.wide ? ' class="wide"' : c.span2 ? ' class="span2"' : ''}>
