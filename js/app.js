@@ -1,5 +1,5 @@
 // 파일을 바꿀 때마다 올려서 브라우저 캐시 대신 새 파일을 받게 한다 (index.html의 ?v= 와 같이 맞출 것)
-const VERSION = '20261228d';
+const VERSION = '20261228e';
 
 // ===== 데이터(DB) =====
 // data/<이름>.db 를 페이지에 필요한 것만 받아 온다. 이름의 '_' 뒤가 주기(daily/weekly/monthly/quarterly).
@@ -18,6 +18,11 @@ const OECD_A = 'oecd_annual';
 const KORIND_A = 'korind_annual';
 // 신용카드 이용 (한국은행 ECOS 601Y003, scripts/korea/build_card_db.py) — 칼럼 = CARD_<ECOS 항목코드>
 const KRCARD_M = 'krcard_monthly';
+// 한국 소비 지표 (scripts/korea/build_{nowcast,ccsi,sbiz,greenbook}_db.py)
+const NOWCAST_W = 'krnowcast_weekly'; // 국가데이터처 나우캐스트 신용카드 이용금액, 2020년 1월=100
+const CCSI_M = 'krccsi_monthly'; // 한국은행 소비자동향조사 (ECOS 511Y002)
+const SBIZ_M = 'krsbiz_monthly'; // 소상공인시장 경기동향조사 BSI
+const GREEN_M = 'krgreenbook_monthly'; // 재정경제부 최근 경제동향(그린북) 속보 지표
 //   mfg_*     : FRED 항목별 DB (HYANGKI-LEE/fred 의 build_db.py → output/db/*.db). 복사하지 않고 public 리포에서 바로 읽음
 //               세로형(series_id, date, value)이라 LONG_DB 로 주소·테이블을 지정. 칼럼 = FRED 티커
 //               DB는 fred 리포의 data 브랜치에 있음 (평일 07:00 KST GitHub Actions가 갱신, 이력 없이 덮어씀)
@@ -57,7 +62,8 @@ const freqOf = (table) => table.split('_')[1];
 // table: 이 시리즈만 다른 DB에서 가져올 때 (기본은 차트의 table).
 // 색: key → css의 --s-<key>(국가 색), color → css 토큰 직접 지정, other → 회색 선(dash로 구분).
 // hidden: 기본으로 숨김(범례 클릭으로 표시), step: 계단식 선, since: 이 연도부터만 사용, bar: 이 시리즈만 막대,
-// monthly: 일별 값을 월별(그 달 마지막 값)로 바꿈, transform: 'diff' → 전기 대비 증감, 'yoy' → 전년동기비(%), 'mom' → 전기비(%).
+// monthly: 일별 값을 월별(그 달 마지막 값)로 바꿈, transform: 'diff' → 전기 대비 증감, 'yoy' → 전년동기비(%), 'mom' → 전기비(%),
+// 'yoy52' → 52주 전 대비(%, 주간 자료용). ma: N → 먼저 최근 N개 평균으로 바꾼 뒤 가공(빈칸이 있으면 비움).
 // div: 같은 DB의 다른 칼럼으로 나눔(비율), scale: 값에 곱함(예: 0.001 → 백만 달러를 십억 달러로).
 // calc: 여러 칼럼을 분기 단위로 맞춰 계산 { inputs: [Q(칼럼, DB, 'last'|'mean')], fn: (a, b, ...) => 값 },
 // shiftYears: 날짜를 N년 뒤로 옮김(선행 지표), right: 오른쪽 축(차트의 unit2),
@@ -1071,7 +1077,7 @@ const IP_TABLE = (eid) => `https://fred.stlouisfed.org/release/tables?rid=13&eid
 const IP_MODES = [{ key: 'mom', label: 'MoM (전월비)' }, { key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'raw', label: '지수' }];
 
 const NAV_ORDER = ['growth', 'gdp', 'flow', 'inflation', 'labor', 'industry', 'production', 'business', 'ism', 'household', 'retail', 'housing',
-  'trade', 'fiscal', 'money', 'banks', 'finance', 'credit', 'kr-household', 'kr-card', 'kr-labor'];
+  'trade', 'fiscal', 'money', 'banks', 'finance', 'credit', 'kr-household', 'kr-consume', 'kr-labor'];
 
 // 신용카드 이용금액 (백만 원 → 조 원)
 const CARD_MODES = [{ key: 'yoy', label: 'YoY (전년동월비)' }, { key: 'raw', label: '금액' }];
@@ -1079,6 +1085,21 @@ const CARD_ROWS = [
   ['CARD_200000', '전체', 0], ['CARD_201000', '개인', 1], ['CARD_201010', '일반구매', 2], ['CARD_201020', '할부구매', 2],
   ['CARD_201030', '현금서비스', 2], ['CARD_202000', '법인', 1], ['CARD_200000_BANK', '은행계', 1], ['CARD_200000_NONBANK', '비은행계', 1],
 ].map(([code, name, level], i) => [i + 1, code, KRCARD_M, name, level, name]);
+
+// 소비 페이지: [칼럼, 이름, 단계]
+const rowsOf = (table, list) => list.map(([code, name, level], i) => [i + 1, code, table, name, level, name]);
+const NC_AGES = [['NC_CARD_AGE_20', '20대 이하', '--slot-1'], ['NC_CARD_AGE_30', '30대', '--slot-2'], ['NC_CARD_AGE_40', '40대', '--slot-3'],
+  ['NC_CARD_AGE_50', '50대', '--slot-4'], ['NC_CARD_AGE_60', '60대', '--slot-5'], ['NC_CARD_AGE_70', '70대 이상', '--slot-6']];
+const GREEN_ROWS = rowsOf(GREEN_M, [['GB_CARD', '카드 국내승인액', 0], ['GB_ONLINE', '온라인 매출액', 0], ['GB_DEPT_CARD', '백화점 카드승인액', 0], ['GB_MART_CARD', '할인점 카드승인액', 0],
+  ['GB_AUTO', '국산 승용차 내수판매량', 0], ['GB_FUEL', '차량연료 판매량', 0], ['GB_HIGHWAY', '고속도로 통행량', 0], ['GB_CHINA', '방한 중국인 관광객 수', 0]]);
+const CCSI_ROWS = rowsOf(CCSI_M, [['CSI_FME', '소비자심리지수', 0], ['CSI_FMAA', '현재생활형편', 1], ['CSI_FMBA', '생활형편전망', 1], ['CSI_FMCA', '가계수입전망', 1], ['CSI_FMCB', '소비지출전망', 1],
+  ['CSI_FMCCA', '내구재', 2], ['CSI_FMCCB', '의류비', 2], ['CSI_FMCCC', '외식비', 2], ['CSI_FMCCD', '여행비', 2], ['CSI_FMCCE', '교육비', 2], ['CSI_FMCCF', '의료·보건비', 2],
+  ['CSI_FMCCG', '교양·오락·문화생활비', 2], ['CSI_FMCCH', '교통·통신비', 2], ['CSI_FMCCI', '주거비', 2], ['CSI_FMAB', '현재경기판단', 1], ['CSI_FMBB', '향후경기전망', 1],
+  ['CSI_FMBE', '취업기회전망', 0], ['CSI_FMBG', '금리수준전망', 0], ['CSI_FMFA', '물가수준전망 (1년 후)', 0], ['CSI_FMFB', '주택가격전망', 0], ['CSI_FMFC', '임금수준전망', 0]]);
+const SBIZ_ROWS = rowsOf(SBIZ_M, [['BSI_SB_NOW', '소상공인 체감', 0], ['BSI_SB_SALES_NOW', '매출', 1], ['BSI_SB_CASH_NOW', '자금사정', 1], ['BSI_SB_VISITORS_NOW', '구매고객 수', 1], ['BSI_SB_COST_NOW', '비용상황', 1],
+  ['BSI_SB_RETAIL_NOW', '소매업', 1], ['BSI_SB_FOOD_NOW', '음식점업', 1], ['BSI_SB_MFG_NOW', '제조업', 1], ['BSI_SB_PERSONAL_NOW', '개인서비스업', 1], ['BSI_SB_EDU_NOW', '교육 서비스업', 1],
+  ['BSI_SB_SPORTS_NOW', '스포츠·오락 서비스업', 1], ['BSI_SB_REALTY_NOW', '부동산업', 1], ['BSI_SB_REPAIR_NOW', '수리업', 1], ['BSI_SB_PROF_NOW', '전문·과학·기술 서비스업', 1],
+  ['BSI_SB_NEXT', '소상공인 전망', 0], ['BSI_MK_NOW', '전통시장 체감', 0], ['BSI_MK_NEXT', '전통시장 전망', 0]]);
 
 // 연령별 자영업자 (만 명). [칼럼, 이름, 색, 선 모양]
 const KR_SE_AGES = [
@@ -1102,39 +1123,116 @@ const oecdDefs = (kind) => Object.entries(OECD_NAMES).map(([c, label]) => ({ exa
 const PAGES = {
   // 한국 › 개인·가계 (내용은 하위 페이지에)
   'kr-household': { group: 'kr', title: '개인·가계', charts: [] },
-  'kr-card': {
+  'kr-consume': {
     group: 'kr',
     parent: 'kr-household',
-    title: '카드 이용금액',
-    desc: '한국은행 ECOS 신용카드 통계(601Y003), 월간. 계절조정을 하지 않은 값이라 명절·연말·영업일 수에 따라 달마다 출렁여요. 체크카드는 들어 있지 않아요.',
+    title: '소비',
+    subtabs: [['nowcast', '나우캐스트 (주간)'], ['card', '카드 이용금액'], ['green', '그린북 속보'], ['ccsi', '소비자심리지수'], ['sbiz', '소상공인 BSI']],
+    descs: {
+      nowcast: '국가데이터처 나우캐스트의 신용카드 이용금액(신한카드 자료), 매주 금요일 기준. 2주쯤 뒤에 나와요. 정식 승인 통계가 아닌 실험적 통계예요. 설·추석이 든 주는 해마다 날짜가 달라 전년비가 크게 튀니 4주 평균으로 보세요. <a href="https://data.kostat.go.kr/nowcast/main.do?initId=1" target="_blank" rel="noopener">원본 화면 ↗</a>',
+      card: '한국은행 ECOS 신용카드 통계(601Y003), 월간. 계절조정을 하지 않은 값이라 명절·연말·영업일 수에 따라 달마다 출렁여요. 체크카드는 들어 있지 않아요.',
+      green: '재정경제부 「최근 경제동향」(그린북, 매월 중순)의 민간소비·서비스업 장에 실린 지난달 속보 지표. 모두 전년동월비예요. 속보치라 나중에 나오는 정식 통계와 다를 수 있어요.',
+      ccsi: '한국은행 소비자동향조사(ECOS 511Y002), 월간. 소비자심리지수는 장기평균(2003년~전년 12월)을 100으로 놓은 값, 나머지 CSI는 100보다 크면 좋아졌다(늘었다·오른다)는 답이 더 많다는 뜻이에요.',
+      sbiz: '소상공인시장진흥공단 소상공인시장 경기동향조사, 월간. 100보다 작으면 나빠졌다는 답이 더 많다는 뜻. 전망은 그 달을 앞두고 전월에 물은 값이에요. 2007~2010년은 격월·분기 조사라 띄엄띄엄 있어요.',
+    },
+    updatedBySub: true,
     cols: 3,
-    defaultPeriod: 's2010',
+    defaultPeriod: 's2020',
     nipa: [
-      { id: 'kr-card-table', title: '신용카드 이용금액', unit: '조 원', digits: 1, scale: 1e-6, modes: CARD_MODES, rows: CARD_ROWS, sep: [7], src: 'https://ecos.bok.or.kr/',
+      { sub: 'card', id: 'kr-card-table', title: '신용카드 이용금액', unit: '조 원', digits: 1, scale: 1e-6, modes: CARD_MODES, rows: CARD_ROWS, sep: [7], src: 'https://ecos.bok.or.kr/',
         note: '원계열. 구분선 아래는 전체 금액을 카드사 종류별로 나눈 것. 은행계 = 은행과 은행 계열 카드사.' },
+      { sub: 'green', id: 'kr-green-table', title: '그린북 소비 속보 지표', unit: '전년동월비 %', digits: 1, rows: GREEN_ROWS, src: 'https://eiec.kdi.re.kr/policy/materialList.do?search_txt=%EC%B5%9C%EA%B7%BC%20%EA%B2%BD%EC%A0%9C%EB%8F%99%ED%96%A5',
+        note: '카드 국내승인액은 공과금 제외(여신금융협회 속보)' },
+      { sub: 'ccsi', id: 'kr-ccsi-table', title: '소비자동향조사 세부 지수', unit: '지수', digits: 0, rows: CCSI_ROWS, src: 'https://ecos.bok.or.kr/', note: '소비자심리지수는 소수 첫째 자리까지 발표되지만 여기서는 반올림' },
+      { sub: 'sbiz', id: 'kr-sbiz-table', title: '소상공인 체감 BSI (부문·업종별)', unit: '지수', digits: 1, rows: SBIZ_ROWS, src: 'https://www.mss.go.kr/site/smba/foffice/ex/statDB/stReportRoList.do?gb=1',
+        note: '부문·업종별은 2025년 3월부터. 비용상황은 다른 부문과 반대로 움직이는 일이 많아 따로 보세요' },
     ],
     charts: [
-      { id: 'kr-card-amt', span2: true, title: '월별 신용카드 이용금액', table: KRCARD_M, unit: '조 원', digits: 1, bar: true, stack: true, defs: [
+      { sub: 'nowcast', id: 'nc-yoy', span2: true, title: '신용카드 이용금액 증가율 (전년동기비)', table: NOWCAST_W, unit: '%', digits: 1, ref: 0, defs: [
+        { color: '--slot-1', label: '4주 평균', exact: 'NC_CARD_ALL', ma: 4, transform: 'yoy52' },
+        { other: true, hidden: true, label: '주별', exact: 'NC_CARD_ALL', transform: 'yoy52' },
+      ], note: '52주 전과 비교. 주별 값은 범례를 누르면 보여요' },
+      { sub: 'nowcast', id: 'nc-level', title: '신용카드 이용금액 (2020년 1월=100)', table: NOWCAST_W, unit: 'p', digits: 1, defs: [
+        { color: '--slot-1', label: '4주 평균', exact: 'NC_CARD_ALL', ma: 4 },
+        { other: true, hidden: true, label: '주별', exact: 'NC_CARD_ALL' },
+      ] },
+      { sub: 'nowcast', id: 'nc-age', title: '연령대별 증가율', table: NOWCAST_W, unit: '%', digits: 1, ref: 0, legendWrap: true, defs: NC_AGES.map(([exact, label, color]) => ({ exact, label, color, ma: 4, transform: 'yoy52' })), note: '4주 평균, 전년동기비' },
+      { sub: 'nowcast', id: 'nc-ind1', title: '업종별 증가율: 생활', table: NOWCAST_W, unit: '%', digits: 1, ref: 0, legendWrap: true, defs: [
+        { color: '--slot-1', label: '식료품·음료', exact: 'NC_CARD_IND_01' }, { color: '--slot-2', label: '외식', exact: 'NC_CARD_IND_111' },
+        { color: '--slot-3', label: '보건', exact: 'NC_CARD_IND_06' }, { color: '--slot-4', label: '교육', exact: 'NC_CARD_IND_10' },
+      ].map((d) => ({ ...d, ma: 4, transform: 'yoy52' })), note: '4주 평균, 전년동기비' },
+      { sub: 'nowcast', id: 'nc-ind2', title: '업종별 증가율: 여가·의류', table: NOWCAST_W, unit: '%', digits: 1, ref: 0, legendWrap: true, defs: [
+        { color: '--slot-1', label: '의류·신발', exact: 'NC_CARD_IND_03' }, { color: '--slot-2', label: '오락·문화', exact: 'NC_CARD_IND_09' }, { color: '--slot-3', label: '숙박', exact: 'NC_CARD_IND_112' },
+      ].map((d) => ({ ...d, ma: 4, transform: 'yoy52' })), note: '4주 평균, 전년동기비' },
+      { sub: 'card', id: 'kr-card-amt', span2: true, title: '월별 신용카드 이용금액', table: KRCARD_M, unit: '조 원', digits: 1, bar: true, stack: true, defs: [
         { color: '--slot-1', label: '개인', exact: 'CARD_201000', scale: 1e-6 },
         { color: '--slot-2', label: '법인', exact: 'CARD_202000', scale: 1e-6 },
       ], note: '현금서비스 포함' },
-      { id: 'kr-card-yoy', title: '이용금액 증가율 (YoY)', table: KRCARD_M, unit: '%', digits: 1, defs: [
+      { sub: 'card', id: 'kr-card-yoy', title: '이용금액 증가율 (YoY)', table: KRCARD_M, unit: '%', digits: 1, defs: [
         { color: '--slot-1', label: '개인', exact: 'CARD_201000', transform: 'yoy' },
         { color: '--slot-5', label: '전체', exact: 'CARD_200000', transform: 'yoy' },
         { color: '--slot-2', hidden: true, label: '법인', exact: 'CARD_202000', transform: 'yoy' },
       ], note: '법인은 변동이 커서 숨겨 뒀어요. 범례를 누르면 보여요' },
-      { id: 'kr-card-type', title: '개인 이용금액 구성', table: KRCARD_M, unit: '조 원', digits: 1, bar: true, stack: true, defs: [
+      { sub: 'card', id: 'kr-card-type', title: '개인 이용금액 구성', table: KRCARD_M, unit: '조 원', digits: 1, bar: true, stack: true, defs: [
         { color: '--slot-1', label: '일반구매', exact: 'CARD_201010', scale: 1e-6 },
         { color: '--slot-4', label: '할부구매', exact: 'CARD_201020', scale: 1e-6 },
         { color: '--slot-2', label: '현금서비스', exact: 'CARD_201030', scale: 1e-6 },
       ] },
-      { id: 'kr-card-share', title: '개인 이용금액 중 할부·현금서비스', table: KRCARD_M, unit: '%', digits: 1, zero: true, defs: [
+      { sub: 'card', id: 'kr-card-share', title: '개인 이용금액 중 할부·현금서비스', table: KRCARD_M, unit: '%', digits: 1, zero: true, defs: [
         { color: '--slot-4', label: '할부구매', exact: 'CARD_201020', div: 'CARD_201000', scale: 100 },
         { color: '--slot-2', label: '현금서비스', exact: 'CARD_201030', div: 'CARD_201000', scale: 100 },
       ], note: '분모는 개인 이용금액 전체' },
-      { id: 'kr-card-ticket', title: '개인 일반구매 1건당 금액', table: KRCARD_M, unit: '만 원', digits: 2, defs: [
+      { sub: 'card', id: 'kr-card-ticket', title: '개인 일반구매 1건당 금액', table: KRCARD_M, unit: '만 원', digits: 2, defs: [
         { color: '--slot-1', label: '1건당 금액', exact: 'CARD_201010', div: 'CARD_101010', scale: 0.1 },
       ], note: '일반구매 금액 ÷ 건수 (할부 제외)' },
+      { sub: 'green', id: 'gb-card', span2: true, title: '카드 국내승인액 (전년동월비)', table: GREEN_M, unit: '%', digits: 1, ref: 0, defs: [
+        { color: '--slot-1', label: '카드 국내승인액', exact: 'GB_CARD' },
+      ], note: '공과금 제외' },
+      { sub: 'green', id: 'gb-online', title: '온라인 매출액', table: GREEN_M, unit: '%', digits: 1, ref: 0, defs: [
+        { color: '--slot-2', label: '온라인 매출액', exact: 'GB_ONLINE' },
+      ], note: '전년동월비. 2020년부터 온라인 카드승인액' },
+      { sub: 'green', id: 'gb-store', title: '백화점·할인점', table: GREEN_M, unit: '%', digits: 1, ref: 0, defs: [
+        { color: '--slot-1', label: '백화점', splice: ['GB_DEPT_SALES', 'GB_DEPT_CARD'] },
+        { color: '--slot-2', label: '할인점', splice: ['GB_MART_SALES', 'GB_MART_CARD'] },
+      ], note: '전년동월비. 2023년 6월부터 카드승인액, 그전은 매출액' },
+      { sub: 'green', id: 'gb-auto', title: '국산 승용차 내수판매량', table: GREEN_M, unit: '%', digits: 1, ref: 0, defs: [
+        { color: '--slot-4', label: '승용차 내수판매량', exact: 'GB_AUTO' },
+      ], note: '전년동월비' },
+      { sub: 'green', id: 'gb-china', since: 2025, title: '방한 중국인 관광객', table: GREEN_M, unit: '%', digits: 1, ref: 0, defs: [
+        { color: '--slot-3', label: '중국인 관광객 수', exact: 'GB_CHINA', since: 2025 },
+      ], note: '전년동월비. 2023~2024년은 코로나 기저효과로 최고 1,300%까지 올라 2025년부터 표시' },
+      { sub: 'ccsi', id: 'ccsi-main', span2: true, title: '소비자심리지수 (CCSI)', table: CCSI_M, unit: 'p', digits: 1, ref: 100, defs: [
+        { color: '--slot-1', label: '소비자심리지수', exact: 'CSI_FME', sameMonth: true },
+      ], note: '점선 = 장기평균 100' },
+      { sub: 'ccsi', id: 'ccsi-econ', title: '경기·취업', table: CCSI_M, unit: 'p', digits: 0, ref: 100, legendWrap: true, defs: [
+        { color: '--slot-1', label: '현재경기판단', exact: 'CSI_FMAB' }, { color: '--slot-2', label: '향후경기전망', exact: 'CSI_FMBB' }, { color: '--slot-3', label: '취업기회전망', exact: 'CSI_FMBE' },
+      ] },
+      { sub: 'ccsi', id: 'ccsi-home', title: '생활형편·수입·지출', table: CCSI_M, unit: 'p', digits: 0, ref: 100, legendWrap: true, defs: [
+        { color: '--slot-1', label: '현재생활형편', exact: 'CSI_FMAA' }, { color: '--slot-2', label: '생활형편전망', exact: 'CSI_FMBA' },
+        { color: '--slot-3', label: '가계수입전망', exact: 'CSI_FMCA' }, { color: '--slot-4', label: '소비지출전망', exact: 'CSI_FMCB' },
+      ] },
+      { sub: 'ccsi', id: 'ccsi-items', title: '항목별 지출전망', table: CCSI_M, unit: 'p', digits: 0, ref: 100, legendWrap: true, defs: [
+        { color: '--slot-1', label: '내구재', exact: 'CSI_FMCCA' }, { color: '--slot-2', label: '의류비', exact: 'CSI_FMCCB' }, { color: '--slot-3', label: '외식비', exact: 'CSI_FMCCC' },
+        { color: '--slot-4', label: '여행비', exact: 'CSI_FMCCD' }, { color: '--slot-5', label: '의료·보건비', exact: 'CSI_FMCCF' },
+      ], note: '교육·교통·주거비 등은 아래 표에' },
+      { sub: 'ccsi', id: 'ccsi-price', title: '물가·금리·집값·임금 전망', table: CCSI_M, unit: 'p', digits: 0, ref: 100, legendWrap: true, defs: [
+        { color: '--slot-1', label: '주택가격', exact: 'CSI_FMFB' }, { color: '--slot-2', label: '금리수준', exact: 'CSI_FMBG' }, { color: '--slot-3', label: '물가수준', exact: 'CSI_FMFA' }, { color: '--slot-4', label: '임금수준', exact: 'CSI_FMFC' },
+      ], note: '100보다 크면 오를 것이라는 답이 더 많음' },
+      { sub: 'sbiz', id: 'sb-main', span2: true, title: '소상공인 체감·전망 BSI', table: SBIZ_M, unit: 'p', digits: 1, ref: 100, defs: [
+        { color: '--slot-1', label: '체감', exact: 'BSI_SB_NOW' }, { color: '--slot-2', label: '전망', exact: 'BSI_SB_NEXT' },
+      ], note: '점선 = 보합 100' },
+      { sub: 'sbiz', id: 'sb-market', title: '전통시장 체감·전망 BSI', table: SBIZ_M, unit: 'p', digits: 1, ref: 100, defs: [
+        { color: '--slot-1', label: '체감', exact: 'BSI_MK_NOW' }, { color: '--slot-2', label: '전망', exact: 'BSI_MK_NEXT' },
+      ] },
+      { sub: 'sbiz', id: 'sb-part', since: 2025, title: '부문별 체감 BSI', table: SBIZ_M, unit: 'p', digits: 1, legendWrap: true, defs: [
+        { color: '--slot-1', label: '매출', exact: 'BSI_SB_SALES_NOW' }, { color: '--slot-2', label: '자금사정', exact: 'BSI_SB_CASH_NOW' }, { color: '--slot-3', label: '구매고객 수', exact: 'BSI_SB_VISITORS_NOW' },
+      ], note: '2025년 3월부터' },
+      { sub: 'sbiz', id: 'sb-ind1', since: 2025, title: '업종별 체감 BSI: 소매·음식점 등', table: SBIZ_M, unit: 'p', digits: 1, legendWrap: true, defs: [
+        { color: '--slot-1', label: '소매업', exact: 'BSI_SB_RETAIL_NOW' }, { color: '--slot-2', label: '음식점업', exact: 'BSI_SB_FOOD_NOW' }, { color: '--slot-3', label: '개인서비스업', exact: 'BSI_SB_PERSONAL_NOW' }, { color: '--slot-4', label: '제조업', exact: 'BSI_SB_MFG_NOW' },
+      ], note: '2025년 3월부터' },
+      { sub: 'sbiz', id: 'sb-ind2', since: 2025, title: '업종별 체감 BSI: 교육·여가 등', table: SBIZ_M, unit: 'p', digits: 1, legendWrap: true, defs: [
+        { color: '--slot-1', label: '교육', exact: 'BSI_SB_EDU_NOW' }, { color: '--slot-2', label: '스포츠·오락', exact: 'BSI_SB_SPORTS_NOW' }, { color: '--slot-3', label: '부동산', exact: 'BSI_SB_REALTY_NOW' }, { color: '--slot-4', label: '수리', exact: 'BSI_SB_REPAIR_NOW' }, { color: '--slot-5', label: '전문·과학', exact: 'BSI_SB_PROF_NOW' },
+      ], note: '2025년 3월부터' },
     ],
   },
   'kr-labor': {
@@ -1864,7 +1962,7 @@ const PAGES = {
 // ===== 상태 =====
 // panel: 패널 id → { mode: 'mom'|'yoy', slots: Map(티커 → 색 번호) }
 // nipa: 발표표 id → { mode: 'yoy'|'qoqa'|'raw', collapsed: Set(접은 줄 번호) }
-const state = { data: {}, page: NAV_ORDER[0], sub: { inflation: 'main', production: 'ip', gdp: 'chg', flow: 'hh', banks: 'w', credit: 'leverage' }, period: {}, legend: {}, ready: {}, panel: {}, nipa: {} };
+const state = { data: {}, page: NAV_ORDER[0], sub: { inflation: 'main', production: 'ip', gdp: 'chg', flow: 'hh', banks: 'w', credit: 'leverage', 'kr-consume': 'nowcast' }, period: {}, legend: {}, ready: {}, panel: {}, nipa: {} };
 const charts = {};
 
 // ===== 유틸 =====
@@ -1987,6 +2085,16 @@ function valuesOf(table, def) {
   if (def.since) {
     const from = Date.UTC(def.since, 0, 1);
     vals = vals.map((v, i) => (dates[i] < from ? null : v));
+  }
+  if (def.ma) {
+    vals = vals.map((_, i) => {
+      const w = i >= def.ma - 1 ? vals.slice(i - def.ma + 1, i + 1) : [];
+      return w.length && w.every((v) => v !== null) ? w.reduce((a, b) => a + b, 0) / def.ma : null;
+    });
+  }
+  if (def.transform === 'yoy52') {
+    const at = new Map(dates.map((t, i) => [t, vals[i]]));
+    vals = vals.map((v, i) => { const prev = at.get(dates[i] - 364 * 864e5); return v !== null && prev ? (v / prev - 1) * 100 : null; });
   }
   if (def.transform === 'diff') {
     vals = vals.map((v, i) => (i > 0 && v !== null && vals[i - 1] !== null ? v - vals[i - 1] : null));
@@ -2497,6 +2605,7 @@ function drawNipa(spec, page) {
 function renderPage(page) {
   const cfg = PAGES[page];
   const onSub = (c) => !cfg.subtabs || c.sub === state.sub[page];
+  if (cfg.updatedBySub) document.getElementById(`updated-${page}`).textContent = updatedText(page);
   cfg.charts.filter(onSub).forEach(drawChart);
   (cfg.panels || []).filter(onSub).forEach((p) => drawPanel(p, page));
   (cfg.nipa || []).filter(onSub).forEach((n) => drawNipa(n, page));
@@ -2541,7 +2650,7 @@ function buildPages() {
   });
 
   // src: 원표 링크 (FRED 발표표 등)
-  const src = (c) => (c.src ? `<p class="note src"><a href="${c.src}" target="_blank" rel="noopener">${c.src.includes('federalreserve.gov') ? '연준' : c.src.includes('bls.gov') ? 'BLS' : c.src.includes('bea.gov') ? 'BEA' : c.src.includes('bok.or.kr') ? 'ECOS' : 'FRED'} 원표 보기 ↗</a></p>` : '');
+  const src = (c) => (c.src ? `<p class="note src"><a href="${c.src}" target="_blank" rel="noopener">${c.src.includes('federalreserve.gov') ? '연준' : c.src.includes('bls.gov') ? 'BLS' : c.src.includes('bea.gov') ? 'BEA' : c.src.includes('bok.or.kr') ? 'ECOS' : c.src.includes('kdi.re.kr') ? '그린북(KDI)' : c.src.includes('mss.go.kr') ? '중소벤처기업부' : 'FRED'} 원표 보기 ↗</a></p>` : '');
   for (const [id, cfg] of Object.entries(PAGES)) {
     const cell = (c) => `
       <div${c.wide ? ' class="wide"' : c.span2 ? ' class="span2"' : ''}>
@@ -2571,7 +2680,7 @@ function buildPages() {
         <div class="table-wrap"><table class="ind-table nipa-table" id="table-${n.id}"></table></div>
       </div>`).join('');
     const body = cfg.subtabs
-      ? cfg.subtabs.map(([s]) => `<div class="subpage" data-subpage="${id}/${s}">${grid(cfg.charts.filter((c) => c.sub === s))}${panels(s)}${nipa(s)}</div>`).join('')
+      ? cfg.subtabs.map(([s]) => `<div class="subpage" data-subpage="${id}/${s}">${cfg.descs?.[s] ? `<p class="desc">${cfg.descs[s]}</p>` : ''}${grid(cfg.charts.filter((c) => c.sub === s))}${panels(s)}${nipa(s)}</div>`).join('')
       : grid(cfg.charts) + panels() + nipa();
     const groupLabel = GROUPS.find(([g]) => g === cfg.group)[1] + (cfg.parent ? ` · ${PAGES[cfg.parent].title}` : '');
 
@@ -2590,6 +2699,7 @@ function buildPages() {
 // 주소 형식: #페이지 또는 #페이지/하위탭 (예: #gdp/core)
 function showPage(hash) {
   let [page, sub] = hash.split('/');
+  if (page === 'kr-card') [page, sub] = ['kr-consume', 'card']; // 옛 주소
   if (page === 'growth' && sub === 'us-gdp') [page, sub] = ['gdp', 'chg'];
   if (!PAGES[page]) page = NAV_ORDER[0]; // 주소가 없거나 틀리면 메뉴 맨 위 페이지
   // 내용 없는 상위 메뉴(산업 등)는 첫 하위 페이지를 보여줌
@@ -2702,14 +2812,14 @@ function buttons(container, groups, currentKey, onPick) {
 function allDefs(spec) { return defsOf(spec); }
 
 // 페이지 차트의 시리즈마다 콜백 (가공된 값 기준)
-function eachSeries(page, fn) {
+function eachSeries(page, fn, only = () => true) {
   if (!PAGES[page].charts.length) {
     (PAGES[page].nipa || []).flatMap(nipaRowsAll).filter((r) => r[1]).forEach((r) => {
       const v = valuesOf(state.data[r[2]], { exact: r[1] });
       if (v) fn(v, freqOf(r[2]), {});
     });
   }
-  PAGES[page].charts.forEach((spec) => {
+  PAGES[page].charts.filter(only).forEach((spec) => {
     allDefs(spec).forEach((def) => {
       const v = valuesOf(state.data[tableOf(spec, def)], def);
       if (v) fn(v, def.calc ? 'quarterly' : def.monthly ? 'monthly' : freqOf(tableOf(spec, def)), def);
@@ -2730,14 +2840,15 @@ function yearsWithData(page) {
 function updatedText(page) {
   const last = {};
   eachSeries(page, ({ dates, vals }, freq, def) => {
+    // sameMonth: 그 달 안에 발표되는 조사(CCSI)는 이번 달 값도 기준일로 친다
     if (def.shiftYears || def.half) return; // 상반기 값만 있는 연간 자료(half)와 앞으로 옮긴 선행 지표는 기준일에서 뺀다
     // 일별 값을 월·분기로 묶으면 아직 끝나지 않은 달·분기가 들어올 수 있어 기준일에서 뺀다
     const months = { monthly: 1, quarterly: 3 }[freq];
     const done = (t) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1) <= Date.now(); };
     for (let i = vals.length - 1; i >= 0; i--) {
-      if (vals[i] !== null && (!months || done(dates[i]))) { last[freq] = Math.max(last[freq] ?? -Infinity, dates[i]); break; }
+      if (vals[i] !== null && (!months || def.sameMonth || done(dates[i]))) { last[freq] = Math.max(last[freq] ?? -Infinity, dates[i]); break; }
     }
-  });
+  }, (c) => !PAGES[page].updatedBySub || c.sub === state.sub[page]); // 하위탭마다 출처가 다른 페이지는 보는 탭 기준
   const parts = [['daily', '일별', ymd], ['weekly', '주별', ymd], ['monthly', '월별', ym], ['quarterly', '분기', quarterLabel], ['annual', '연간', (t) => String(new Date(t).getUTCFullYear())]]
     .filter(([f]) => last[f] !== undefined)
     .map(([f, label, fmt]) => `${label} ${fmt(last[f])}`);

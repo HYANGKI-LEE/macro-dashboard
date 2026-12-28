@@ -78,6 +78,8 @@ h2 { font-size: 16px; margin: 32px 0 8px; }
 .page.active, .subpage.active { display: block; }
 
 .subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 8px 0 16px; }
+.subtabs { overflow-x: auto; scrollbar-width: none; } /* 탭이 많으면 좁은 화면에서 옆으로 밀어 본다 */
+.subtabs a { flex: none; white-space: nowrap; }
 .subtabs a {
   padding: 10px 14px;
   color: var(--text-secondary);
