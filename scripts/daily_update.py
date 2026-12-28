@@ -231,6 +231,8 @@ def update_korea(args):
             mod.main()
         except (Exception, SystemExit) as e:  # noqa: BLE001
             log(f'[{name}] 실패: {type(e).__name__}: {e}')
+            if os.environ.get('GITHUB_ACTIONS') == 'true':  # 실행 화면 맨 위에 이유가 바로 보이게
+                print(f'::error title={name}::{type(e).__name__}: {str(e)[:200] if isinstance(e, (SystemExit, RuntimeError)) else ""}', flush=True)
             ok = False
     publish(KR_DBS, before, f'한국 소비 데이터 업데이트 ({TODAY}, 자동)', args.no_push)
     return ok
@@ -320,6 +322,7 @@ def main():
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--skip-web', action='store_true')
     ap.add_argument('--skip-ism', action='store_true')
+    ap.add_argument('--skip-korea', action='store_true')
     ap.add_argument('--skip-excel', action='store_true')
     ap.add_argument('--no-push', action='store_true')
     ap.add_argument('--max-attempts', type=int, default=12)
@@ -345,7 +348,8 @@ def main():
             web_ok = False
 
     try:
-        web_ok = update_korea(args) and web_ok
+        if not args.skip_korea:
+            web_ok = update_korea(args) and web_ok
     except (Exception, SystemExit) as e:  # noqa: BLE001 - 한국 자료 실패로 ISM 을 막지 않는다
         log(f'[한국] 실패: {type(e).__name__}: {e}')
         web_ok = False

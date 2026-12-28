@@ -1,6 +1,6 @@
 name: Update FRED·Richmond·BEA DB
 
-# PC 없이 GitHub 서버에서 FRED·리치먼드 연은·BEA(품목별 PCE 물가)·한국 소비 지표 DB를 갱신한다.
+# PC 없이 GitHub 서버에서 FRED·리치먼드 연은·BEA(품목별 PCE 물가) DB를 갱신한다. 한국 자료는 data-korea.yml.
 # 인포맥스가 필요한 ISM 은 PC 작업 스케줄러(MacroDashboard_DailyUpdate --skip-web)가 맡는다.
 # GitHub 예약 실행은 몇 시간씩 늦어질 수 있어 하루 세 번 돌린다. 값이 바뀐 DB만 커밋한다.
 on:
@@ -31,13 +31,12 @@ jobs:
         with:
           python-version: '3.12'
 
-      - run: pip install requests openpyxl pymupdf   # pymupdf: 그린북·소상공인 보고서 PDF
+      - run: pip install requests openpyxl
 
       - name: Build FRED·Richmond·BEA DB, commit changed DBs
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}   # 한국 신용카드·소비자심리지수
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          python -X utf8 scripts/daily_update.py --skip-ism --force
+          python -X utf8 scripts/daily_update.py --skip-ism --skip-korea --force

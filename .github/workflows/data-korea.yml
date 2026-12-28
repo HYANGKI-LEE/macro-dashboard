@@ -1,0 +1,40 @@
+name: Update Korea DB
+
+# 한국 소비 지표(신용카드·소비자심리지수·나우캐스트·소상공인 BSI·그린북)를 PC 없이 갱신한다. 값이 바뀐 DB만 커밋한다.
+on:
+  schedule:
+    - cron: '30 21 * * *'   # 06:30 KST
+    - cron: '30 1 * * *'    # 10:30 KST
+    - cron: '30 6 * * *'    # 15:30 KST
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/data-korea.yml']   # 이 파일을 고치면 한 번 돌려서 확인
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-korea
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install requests openpyxl pymupdf   # pymupdf: 그린북·소상공인 보고서 PDF
+
+      - name: Build Korea DB, commit changed DBs
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          python -X utf8 scripts/daily_update.py --skip-web --skip-ism --force
