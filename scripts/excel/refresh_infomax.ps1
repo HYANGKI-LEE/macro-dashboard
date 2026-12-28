@@ -20,6 +20,16 @@ $XllPath = "C:\Infomax\bin\excel64\imxlexcelai64.xll"
 
 function Log($m) { Write-Output "$(Get-Date -Format 'HH:mm:ss') [excel] $m" }
 
+# 우리가 띄운 Excel 의 PID 만 기억했다가 그것만 종료한다 (다른 업데이트나 사용자의 Excel 은 건드리지 않음)
+Add-Type -Namespace Native -Name User32 -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr hWnd, out uint processId);'
+function Get-ExcelPid($app) {
+    $id = [uint32]0
+    [void][Native.User32]::GetWindowThreadProcessId([IntPtr]$app.Hwnd, [ref]$id)
+    return [int]$id
+}
+function Test-ExcelAlive { return [bool](Get-Process -Id $ownPid -ErrorAction SilentlyContinue) }
+function Assert-ExcelAlive { if ($ownPid -gt 0 -and -not (Test-ExcelAlive)) { throw "Excel 프로세스가 사라짐 - 이번 시도 중단" } }
+
 function Get-Signature($wb) {
     $parts = @()
     foreach ($ws in $wb.Sheets) {
@@ -35,12 +45,14 @@ function Get-Signature($wb) {
 }
 
 Copy-Item -Path $Master -Destination $Out -Force
-$preIds = @(Get-Process -Name EXCEL -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+$ownPid = 0
+$died = $false
 $excel = $null
 $wb = $null
 $ok = $false
 try {
     $excel = New-Object -ComObject Excel.Application
+    try { $ownPid = Get-ExcelPid $excel; Log "Excel PID $ownPid" } catch { Log "Excel PID 확인 실패: $($_.Exception.Message)" }
     $excel.Visible = $false
     $excel.DisplayAlerts = $false
     $wb = $excel.Workbooks.Open($Out)
@@ -56,6 +68,7 @@ try {
     $lastChange = Get-Date
     while ($true) {
         Start-Sleep -Seconds 15
+        Assert-ExcelAlive
         $elapsed = ((Get-Date) - $start).TotalSeconds
         $sig = $null
         try { $sig = Get-Signature $wb } catch { }
@@ -72,19 +85,28 @@ try {
 
     $saved = $false
     for ($t = 1; $t -le 20 -and -not $saved; $t++) {
-        try { $wb.Save(); $saved = $true } catch { Log "저장 재시도 $t/20: $($_.Exception.Message)"; Start-Sleep -Seconds 15 }
+        Assert-ExcelAlive
+        try { $wb.Save(); $saved = $true } catch {
+            # 0x800706BA(RPC 서버 없음)·0x80010108(연결 끊김)은 Excel 이 죽은 것이라 재시도해도 소용없다
+            if ($_.Exception.Message -match "0x800706BA|0x80010108") { throw }
+            Log "저장 재시도 $t/20: $($_.Exception.Message)"; Start-Sleep -Seconds 15
+        }
     }
     if (-not $saved) { throw "저장 실패" }
     Log "저장 완료"
     $ok = $true
 } catch {
     Log "ERROR: $($_.Exception.Message)"
+    $died = ($ownPid -gt 0 -and -not (Test-ExcelAlive)) -or ($_.Exception.Message -match "0x800706BA|0x80010108")
 } finally {
     try { if ($wb) { $wb.Close($false) } } catch { }
     try { if ($excel) { $excel.Quit() } } catch { }
     Start-Sleep -Seconds 2
-    # 우리가 띄운 Excel 만 정리 (사용자가 쓰던 Excel 은 건드리지 않음)
-    Get-Process -Name EXCEL -ErrorAction SilentlyContinue | Where-Object { $preIds -notcontains $_.Id } |
-        ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+    # 우리가 띄운 Excel 만 정리 (PID 로 지정)
+    if ($ownPid -gt 0) {
+        Get-Process -Id $ownPid -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq "EXCEL" } |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+    }
 }
-if ($ok) { exit 0 } else { exit 1 }
+# 종료 코드: 0 성공 / 2 Excel 이 중간에 죽음(호출한 쪽이 바로 한 번 더 시도) / 1 그 밖의 실패
+if ($ok) { exit 0 } elseif ($died) { exit 2 } else { exit 1 }

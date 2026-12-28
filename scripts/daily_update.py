@@ -19,8 +19,8 @@ TradingCheckboard 의 daily_update.py 와 같은 방식.
 
 - 같은 날 두 번 돌지 않도록 A·B 각각 성공하면 scripts/logs/done_web_YYYYMMDD, done_YYYYMMDD 표식을 남긴다 (--force 면 무시).
   그래서 B만 실패한 날 로그온 트리거로 다시 돌면 A는 건너뛴다.
-- B 전에 TradingCheckboard 루틴이 돌고 있으면 끝날 때까지 기다린다. 두 스크립트 모두 끝날 때 "자기가 시작한 뒤 뜬 Excel"을
-  강제 종료하므로, 겹치면 서로의 Excel 을 끌 수 있다.
+- B 전에 TradingCheckboard 루틴이 돌고 있으면 끝날 때까지 기다린다 (인포맥스 조회가 겹치지 않게).
+  refresh_infomax.ps1 은 자기가 띄운 Excel(PID)만 종료하고, Excel 이 중간에 죽으면 바로 한 번 더 시도한다.
 - B는 PC 켜짐(절전 가능)과 윈도우·인포맥스 로그인 필요. B는 시작 전에 origin 을 pull 해서
   Actions 가 올린 최신 fred_monthly.db 위에 ISM_* 칼럼을 합친다 (안 그러면 바이너리 충돌). 실패한 단계의 엑셀·DB 는 그대로.
 - 의존성(openpyxl, requests, pymupdf)은 scripts/vendor (pip install --target, 깃 미추적). 작업 스케줄러는 Claude 앱 안에서 --user 로
@@ -288,12 +288,16 @@ def summary(path):
 
 def run_refresh(out_path):
     cmd = [POWERSHELL, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', REFRESH_PS1, '-Master', ISM.XLSX, '-Out', out_path]
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    for raw in p.stdout:
-        line = raw.decode('cp949', errors='replace').rstrip()
-        if line:
-            log('  ' + line)
-    return p.wait()
+    for turn in (1, 2):
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        for raw in p.stdout:
+            line = raw.decode('cp949', errors='replace').rstrip()
+            if line:
+                log('  ' + line)
+        rc = p.wait()
+        if rc != 2 or turn == 2:   # 2 = Excel 이 중간에 죽음
+            return rc
+        log('  Excel 이 중간에 사라져 바로 한 번 더 시도')
 
 
 def swap_in(src, dst, backup):
